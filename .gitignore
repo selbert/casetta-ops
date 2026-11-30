@@ -13,6 +13,7 @@ talosconfig
 __pycache__/
 *.py[cod]
 # Misc.
+.idea/
 .claude/
 .private/
 .venv/

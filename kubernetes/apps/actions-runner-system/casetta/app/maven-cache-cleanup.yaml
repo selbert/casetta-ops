@@ -1,0 +1,78 @@
+---
+# Weekly cleanup of the shared Maven cache PVC (see pvc.yaml, no backup).
+# The cache is disposable: anything deleted here is simply re-downloaded
+# by the next build. Deletion is age-based only (find -mtime), never by
+# name patterns outside the cache mount, so a running build at worst
+# re-downloads an artifact.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: maven-cache-cleanup
+spec:
+  # Sunday 04:17 local time, outside build hours.
+  schedule: "17 4 * * 0"
+  timeZone: Europe/Zurich
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 2
+  failedJobsHistoryLimit: 2
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1800
+      template:
+        spec:
+          restartPolicy: Never
+          securityContext:
+            # Runner pods write the cache as uid/gid 1001 (runner user).
+            runAsUser: 1001
+            runAsGroup: 1001
+            fsGroup: 1001
+            runAsNonRoot: true
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: cleanup
+              image: docker.io/library/busybox:1.37.0
+              command:
+                - /bin/sh
+                - -eu
+                - -c
+                - |
+                  cd /cache
+                  echo "before: $(du -sh . | cut -f1)"
+                  # Snapshot artifacts older than a day: snapshots are
+                  # mutable and re-resolved anyway; keep today's so a
+                  # build in flight is not disturbed.
+                  find . -type d -name '*-SNAPSHOT' -mtime +1 -prune -exec rm -rf {} +
+                  # Failed-resolution markers and stale lock files.
+                  find . -type f \( -name '*.lastUpdated' -o -name '_remote.repositories' \) -mtime +1 -delete
+                  find . -type f -name '*.lock' -mtime +1 -delete
+                  # Anything not (re)downloaded in 30 days: unused or
+                  # superseded versions. mtime is download time; an
+                  # artifact still in use but older than this is just
+                  # re-downloaded once by the next build.
+                  find . -type f -mtime +30 -delete
+                  # Prune directories left empty (repeat: parents empty
+                  # only after children are gone).
+                  find . -depth -type d -empty -delete
+                  find . -depth -type d -empty -delete
+                  echo "after: $(du -sh . | cut -f1)"
+              volumeMounts:
+                - name: maven-cache
+                  mountPath: /cache
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop:
+                    - ALL
+          volumes:
+            - name: maven-cache
+              persistentVolumeClaim:
+                claimName: maven-cache

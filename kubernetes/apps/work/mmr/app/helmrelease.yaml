@@ -1,0 +1,91 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: mmr
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: mmr
+  interval: 1h
+  values:
+    controllers:
+      mmr:
+        strategy: RollingUpdate
+        containers:
+          app:
+            image:
+              repository: ghcr.io/selbert/mmr
+              # Native image. Pin to native-vX.Y.Z for reproducible deploys;
+              # Renovate can bump the pinned tag.
+              tag: native-v1.0.0
+            env:
+              TZ: Europe/Zurich
+            probes:
+              liveness: &probes
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /q/health/live
+                    port: &port 8080
+                  initialDelaySeconds: 5
+                  periodSeconds: 10
+                  timeoutSeconds: 2
+                  failureThreshold: 3
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /q/health/ready
+                    port: *port
+                  initialDelaySeconds: 5
+                  periodSeconds: 10
+                  timeoutSeconds: 2
+                  failureThreshold: 3
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /q/health
+                    port: *port
+                  periodSeconds: 5
+                  failureThreshold: 12
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests:
+                cpu: 50m
+                memory: 128Mi
+              limits:
+                memory: 512Mi
+    defaultPodOptions:
+      securityContext:
+        runAsNonRoot: true
+        # Native image runs as uid 1001.
+        runAsUser: 1001
+        runAsGroup: 1001
+    service:
+      app:
+        ports:
+          http:
+            port: *port
+    # Internal only: the MMR API is unauthenticated, so it must never be
+    # attached to envoy-external. Reachable on the LAN via envoy-internal
+    # and in-cluster as mmr.work.svc.cluster.local:8080.
+    route:
+      app:
+        hostnames:
+          - "{{ .Release.Name }}.devtom.ch"
+        parentRefs:
+          - name: envoy-internal
+            namespace: network
+        rules:
+          - backendRefs:
+              - identifier: app
+                port: *port

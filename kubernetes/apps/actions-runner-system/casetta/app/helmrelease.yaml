@@ -15,10 +15,18 @@ spec:
     githubConfigUrl: https://github.com/selbert/mmr
     githubConfigSecret: arc-github-app
     runnerScaleSetName: casetta
+    # Explicit controller SA: without it the chart discovers the controller
+    # via a cluster lookup (label app.kubernetes.io/part-of=gha-rs-controller)
+    # at template time, which fails when templating without cluster access
+    # (flux diff/build, helm template). Controller release is arc-controller,
+    # so its SA is arc-controller-gha-rs-controller.
+    controllerServiceAccount:
+      namespace: actions-runner-system
+      name: arc-controller-gha-rs-controller
     # Ephemeral runners, scale to zero when idle. mmr CI has 3 jobs
     # (test, JVM image, native image); cap concurrency for home hardware.
     minRunners: 0
-    maxRunners: 3
+    maxRunners: 5
     # Docker-in-Docker: mmr CI builds images (buildx) and runs the Quarkus
     # native container build. DinD injects a privileged docker sidecar;
     # that is why the namespace enforces PSS privileged. Alternative

@@ -1,0 +1,40 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/helm.toolkit.fluxcd.io/helmrelease_v2.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: casetta
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: gha-runner-scale-set
+  interval: 1h
+  values:
+    # Repository-scoped scale set: only selbert/mmr jobs can land here.
+    # Workflows target it with `runs-on: casetta`.
+    githubConfigUrl: https://github.com/selbert/mmr
+    githubConfigSecret: arc-github-app
+    runnerScaleSetName: casetta
+    # Ephemeral runners, scale to zero when idle. mmr CI has 3 jobs
+    # (test, JVM image, native image); cap concurrency for home hardware.
+    minRunners: 0
+    maxRunners: 3
+    # Docker-in-Docker: mmr CI builds images (buildx) and runs the Quarkus
+    # native container build. DinD injects a privileged docker sidecar;
+    # that is why the namespace enforces PSS privileged. Alternative
+    # containerMode kubernetes cannot run docker build steps.
+    containerMode:
+      type: dind
+    template:
+      spec:
+        containers:
+          - name: runner
+            image: ghcr.io/actions/actions-runner:latest
+            command: ["/home/runner/run.sh"]
+            resources:
+              requests:
+                cpu: 500m
+                memory: 1Gi
+              limits:
+                # Native GraalVM container build is the heavy job.
+                memory: 6Gi

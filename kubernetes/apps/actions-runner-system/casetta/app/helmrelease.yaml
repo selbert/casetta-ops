@@ -35,6 +35,22 @@ spec:
       type: dind
     template:
       spec:
+        # Runner image user is uid/gid 1001. fsGroup makes the shared
+        # maven-cache PVC group-writable for every runner pod.
+        securityContext:
+          fsGroup: 1001
+        initContainers:
+          # Fix ownership of cache content written before fsGroup was set
+          # (PVC root is root-owned on CephFS). Runs as root, only chowns
+          # the cache volume, then exits.
+          - name: maven-cache-chown
+            image: ghcr.io/selbert/casetta-runner:latest
+            command: ["sh", "-c", "chown -R 1001:1001 /maven-cache"]
+            securityContext:
+              runAsUser: 0
+            volumeMounts:
+              - name: maven-cache
+                mountPath: /maven-cache
         containers:
           - name: runner
             # Custom image: official actions-runner + Temurin JDK 25 only
@@ -45,11 +61,16 @@ spec:
             command: ["/home/runner/run.sh"]
             env:
               # Shared Maven cache on PVC (see pvc.yaml, no backup).
+              # Mounted OUTSIDE ~/.m2 on purpose: mounting at
+              # ~/.m2/repository makes kubelet create ~/.m2 root-owned,
+              # so setup-java/Maven cannot write ~/.m2/settings.xml
+              # (EACCES). With the cache elsewhere, ~/.m2 stays in the
+              # runner home and is writable by uid 1001.
               - name: MAVEN_OPTS
-                value: -Dmaven.repo.local=/home/runner/.m2/repository
+                value: -Dmaven.repo.local=/home/runner/maven-cache
             volumeMounts:
               - name: maven-cache
-                mountPath: /home/runner/.m2/repository
+                mountPath: /home/runner/maven-cache
             resources:
               requests:
                 cpu: 500m

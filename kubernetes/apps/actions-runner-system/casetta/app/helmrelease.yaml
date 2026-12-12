@@ -38,10 +38,10 @@ spec:
         containers:
           - name: runner
             # Custom image: official actions-runner + Temurin JDK 25 only
-            # (mmr Dockerfile.runner, built by runner-image workflow).
+            # (casetta-ops Dockerfile.runner, built by runner-image workflow).
             # Merge only after first publish; package must be public or
             # an imagePullSecret is required (mmr repo is private).
-            image: ghcr.io/selbert/mmr-runner:latest
+            image: ghcr.io/selbert/casetta-runner:latest
             command: ["/home/runner/run.sh"]
             env:
               # Shared Maven cache on PVC (see pvc.yaml, no backup).

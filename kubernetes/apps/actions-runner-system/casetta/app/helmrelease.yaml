@@ -18,7 +18,7 @@ spec:
     # Ephemeral runners, scale to zero when idle. mmr CI has 3 jobs
     # (test, JVM image, native image); cap concurrency for home hardware.
     minRunners: 0
-    maxRunners: 3
+    maxRunners: 5
     # Docker-in-Docker: mmr CI builds images (buildx) and runs the Quarkus
     # native container build. DinD injects a privileged docker sidecar;
     # that is why the namespace enforces PSS privileged. Alternative

@@ -23,9 +23,9 @@ spec:
     controllerServiceAccount:
       namespace: actions-runner-system
       name: arc-controller-gha-rs-controller
-    # Ephemeral runners, scale to zero when idle. mmr CI has 3 jobs
-    # (test, JVM image, native image); cap concurrency for home hardware.
-    minRunners: 0
+    # Ephemeral runners; one kept warm so jobs do not wait for pod start
+    # and image pull. Cap concurrency for home hardware.
+    minRunners: 1
     maxRunners: 5
     # Docker-in-Docker: mmr CI builds images (buildx) and runs the Quarkus
     # native container build. DinD injects a privileged docker sidecar;
@@ -37,8 +37,19 @@ spec:
       spec:
         containers:
           - name: runner
-            image: ghcr.io/actions/actions-runner:latest
+            # Custom image: official actions-runner + Temurin JDK 25 only
+            # (mmr Dockerfile.runner, built by runner-image workflow).
+            # Merge only after first publish; package must be public or
+            # an imagePullSecret is required (mmr repo is private).
+            image: ghcr.io/selbert/mmr-runner:latest
             command: ["/home/runner/run.sh"]
+            env:
+              # Shared Maven cache on PVC (see pvc.yaml, no backup).
+              - name: MAVEN_OPTS
+                value: -Dmaven.repo.local=/home/runner/.m2/repository
+            volumeMounts:
+              - name: maven-cache
+                mountPath: /home/runner/.m2/repository
             resources:
               requests:
                 cpu: 500m
@@ -46,3 +57,7 @@ spec:
               limits:
                 # Native GraalVM container build is the heavy job.
                 memory: 6Gi
+        volumes:
+          - name: maven-cache
+            persistentVolumeClaim:
+              claimName: maven-cache

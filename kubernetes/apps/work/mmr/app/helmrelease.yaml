@@ -70,6 +70,8 @@ spec:
         # Native image runs as uid 1001.
         runAsUser: 1001
         runAsGroup: 1001
+        fsGroup: 1001
+        fsGroupChangePolicy: OnRootMismatch
     service:
       app:
         ports:
@@ -89,3 +91,10 @@ spec:
           - backendRefs:
               - identifier: app
                 port: *port
+    # Writable /tmp for multipart upload temp files; the root filesystem
+    # stays read-only, so without this uploads fail in-cluster.
+    persistence:
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp

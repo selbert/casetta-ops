@@ -1,0 +1,51 @@
+# Build/push the custom ARC runner image (official actions-runner +
+# Temurin JDK 25 only; Maven deps live in the shared PVC cache on the
+# cluster, not in the image). Runs on GitHub-hosted runners so it works
+# before the custom image exists on the cluster.
+# NOTE: casetta-ops visibility determines package default, so the GHCR package is private by default:
+# make ghcr.io/selbert/casetta-runner public (package settings) or the
+# cluster cannot pull it without an imagePullSecret.
+name: Runner image
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 4 * * 1' # weekly: pick up runner/JDK updates via Dockerfile pins
+  push:
+    branches: [main]
+    paths:
+      - Dockerfile.runner
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: runner-image
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build and push runner image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: .
+          file: Dockerfile.runner
+          push: true
+          tags: |
+            ghcr.io/selbert/casetta-runner:latest
+            ghcr.io/selbert/casetta-runner:sha-${{ github.sha }}
+          cache-from: type=registry,ref=ghcr.io/selbert/casetta-runner:buildcache
+          cache-to: type=registry,ref=ghcr.io/selbert/casetta-runner:buildcache,mode=max

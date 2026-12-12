@@ -1,0 +1,21 @@
+# Custom ARC runner image for mmr CI: official actions-runner + Temurin
+# JDK 25 only. Maven dependencies are NOT baked in; they live in the
+# shared PVC cache on the cluster (see casetta-ops ARC scale set).
+# Built/pushed by .github/workflows/runner-image.yaml (maintainer-uploaded,
+# Muse GitHub App has no workflows permission) as
+# ghcr.io/selbert/casetta-runner:latest.
+FROM ghcr.io/actions/actions-runner:2.339.0
+
+ARG TEMURIN_VERSION=25.0.5.1+2
+
+USER root
+RUN set -eux; \
+    mkdir -p /opt/java/openjdk; \
+    curl -fsSL "https://api.adoptium.net/v3/binary/version/jdk-${TEMURIN_VERSION%+*}%2B${TEMURIN_VERSION#*+}/linux/x64/jdk/hotspot/normal/eclipse" \
+      | tar -xz -C /opt/java/openjdk --strip-components=1; \
+    /opt/java/openjdk/bin/java -version
+
+ENV JAVA_HOME=/opt/java/openjdk
+ENV PATH="${JAVA_HOME}/bin:${PATH}"
+
+USER runner

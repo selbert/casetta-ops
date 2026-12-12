@@ -1,0 +1,18 @@
+---
+# Shared Maven repository cache for ephemeral ARC runners: dependencies
+# survive runner pods instead of being re-downloaded every job.
+# NO BACKUP by design (Thomas): plain PVC, no VolSync component in ks.yaml,
+# no backup labels/annotations. It is a cache; losing it only costs one
+# cold dependency download.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: maven-cache
+spec:
+  accessModes:
+    # Shared by up to maxRunners concurrent runner pods.
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 10Gi
+  storageClassName: ceph-filesystem

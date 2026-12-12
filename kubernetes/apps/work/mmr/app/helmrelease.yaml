@@ -19,7 +19,7 @@ spec:
               repository: ghcr.io/selbert/mmr
               # Native image. Pin to native-vX.Y.Z for reproducible deploys;
               # Renovate can bump the pinned tag.
-              tag: native-v1.0.0
+              tag: native-v1.1.0
             env:
               TZ: Europe/Zurich
             probes:

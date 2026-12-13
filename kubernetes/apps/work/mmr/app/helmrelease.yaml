@@ -77,15 +77,35 @@ spec:
         ports:
           http:
             port: *port
-    # Internal only: the MMR API is unauthenticated, so it must never be
-    # attached to envoy-external. Reachable on the LAN via envoy-internal
-    # and in-cluster as mmr.work.svc.cluster.local:8080.
+    # Split routes, same hostname, different trust:
+    # - app (HTTPRoute mmr) on envoy-internal only: direct LAN access,
+    #   no auth. Deliberate: LAN is trusted.
+    # - external (HTTPRoute mmr-external) on envoy-external only: remote
+    #   access via Cloudflare tunnel, gated by the mmr-oidc SecurityPolicy
+    #   (Authentik) which targets ONLY mmr-external. Do not remove that
+    #   policy while the external route exists, and never attach the app
+    #   route to envoy-external (that would bypass OIDC).
+    # forceRename pins names: with multiple routes app-template would
+    # otherwise suffix identifiers (mmr-app / mmr-external).
+    # NetworkPolicy restricts in-cluster ingress to both Envoy data planes.
     route:
       app:
+        forceRename: mmr
         hostnames:
           - "{{ .Release.Name }}.devtom.ch"
         parentRefs:
           - name: envoy-internal
+            namespace: network
+        rules:
+          - backendRefs:
+              - identifier: app
+                port: *port
+      external:
+        forceRename: mmr-external
+        hostnames:
+          - "{{ .Release.Name }}.devtom.ch"
+        parentRefs:
+          - name: envoy-external
             namespace: network
         rules:
           - backendRefs:

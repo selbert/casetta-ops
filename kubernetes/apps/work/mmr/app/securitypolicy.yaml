@@ -1,4 +1,6 @@
 ---
+# OIDC only on the external route. Internal route (mmr, envoy-internal)
+# is direct/no-auth by design (trusted LAN).
 # Issuer = Authentik application slug `mmr`.
 # Redirect must match Authentik exactly:
 #   https://mmr.devtom.ch/oauth2/callback
@@ -8,8 +10,8 @@ metadata:
   name: mmr-oidc
 spec:
   targetRefs:
-    # app-template route.app, single route: HTTPRoute name = release name.
-    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: mmr}
+    # app-template route.external, forceRename: mmr-external.
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: mmr-external}
   oidc:
     provider:
       issuer: https://auth.devtom.ch/application/o/mmr/

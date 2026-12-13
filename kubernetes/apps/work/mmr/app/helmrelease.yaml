@@ -114,6 +114,25 @@ spec:
           - name: envoy-external
             namespace: network
         rules:
+          # Quarkus management endpoints (/q/health, /q/metrics,
+          # /q/openapi, /q/swagger-ui, ...) must not be reachable
+          # externally, even behind OIDC: health stays internal
+          # (probes hit the pod directly; LAN route above is unchanged).
+          # Gateway API has no negative path match, so the more specific
+          # /q prefix rule wins over the catch-all below and redirects to
+          # the UI root instead of reaching the backend. PathPrefix is
+          # segment-aware: /q and /q/* match, /quick does not.
+          - matches:
+              - path:
+                  type: PathPrefix
+                  value: /q
+            filters:
+              - type: RequestRedirect
+                requestRedirect:
+                  path:
+                    type: ReplaceFullPath
+                    replaceFullPath: /
+                  statusCode: 302
           - backendRefs:
               - identifier: app
                 port: *port

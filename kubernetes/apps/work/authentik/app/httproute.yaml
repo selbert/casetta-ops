@@ -1,7 +1,13 @@
 ---
-# Internal only, like mmr: auth.devtom.ch via envoy-internal.
-# If remote access is wanted later, moving to envoy-external is a
-# deliberate exposure decision (then MFA is mandatory).
+# Authentik on envoy-external (Thomas decision 2026-12-13): the Envoy
+# Gateway controller must resolve auth.devtom.ch to fetch the OIDC
+# discovery document for mmr's SecurityPolicy; internal-only routes
+# get no DNS record, so the policy stayed Invalid (no such host) and
+# mmr returned direct_response 500.
+# envoy-internal is kept for direct LAN access.
+# SECURITY: this exposes the Authentik login to the internet via the
+# Cloudflare tunnel. MFA/passkey for every account is mandatory.
+# mmr itself stays internal-only; only the IdP is external.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
@@ -9,6 +15,7 @@ metadata:
 spec:
   parentRefs:
     - {name: envoy-internal, namespace: network}
+    - {name: envoy-external, namespace: network}
   hostnames: [auth.devtom.ch]
   rules:
     - backendRefs:

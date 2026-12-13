@@ -91,6 +91,12 @@ spec:
     route:
       app:
         forceRename: mmr
+        annotations:
+          # Same hostname as the external route, which Gatus already
+          # monitors as external; the internal route would be classified
+          # internal/guarded and false-fire GatusEndpointExposed because
+          # mmr.devtom.ch has a public DNS record by design.
+          gatus.home-operations.com/enabled: "false"
         hostnames:
           - "{{ .Release.Name }}.devtom.ch"
         parentRefs:

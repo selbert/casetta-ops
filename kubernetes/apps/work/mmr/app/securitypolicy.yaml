@@ -1,5 +1,5 @@
 ---
-# OIDC only on the external route. Internal route (mmr, envoy-internal)
+# OIDC only on the external UI route. Internal route (mmr, envoy-internal)
 # is direct/no-auth by design (trusted LAN).
 # Issuer = Authentik application slug `mmr`.
 # Redirect must match Authentik exactly:
@@ -10,15 +10,38 @@ metadata:
   name: mmr-oidc
 spec:
   targetRefs:
-    # app-template route.external, forceRename: mmr-external.
     - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: mmr-external}
   oidc:
     provider:
       issuer: https://auth.devtom.ch/application/o/mmr/
     clientID: 2vakDhzZH5h1qSv8Dz9jm841EGvIw40fxhgf7g80
-    # Secret must contain key `client-secret` (Envoy Gateway 1.10).
     clientSecret: {name: mmr-oidc-secret}
     redirectURL: https://mmr.devtom.ch/oauth2/callback
     logoutPath: /oauth2/logout
     scopes: [openid, profile, email]
     cookieNames: {accessToken: oidc-access-token, idToken: oidc-id-token}
+---
+# Machine API auth, both flavours terminate in Authentik-issued JWTs:
+# 1. OAuth client_credentials (client_id + client_secret) for tenants.
+# 2. API-key style: per-tenant Authentik service account + app password,
+#    exchanged at https://auth.devtom.ch/application/o/token/
+#    (grant_type=client_credentials, username, password=app password).
+# Envoy validates the JWT against Authentik JWKS; no auth filter in app,
+# no static API keys in the cluster. Provider must keep an RS256 signing
+# key (discovery advertises RS256) and the client_credentials grant.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: mmr-api-jwt
+spec:
+  targetRefs:
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: mmr-api}
+  jwt:
+    providers:
+      - name: authentik-mmr
+        issuer: https://auth.devtom.ch/application/o/mmr/
+        remoteJWKS:
+          uri: https://auth.devtom.ch/application/o/mmr/jwks/
+        claimToHeaders:
+          - claim: sub
+            header: x-auth-subject

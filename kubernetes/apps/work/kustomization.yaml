@@ -9,3 +9,4 @@ components:
 resources:
   - ./namespace.yaml
   - ./mmr/ks.yaml
+  - ./authentik/ks.yaml

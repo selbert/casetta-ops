@@ -150,11 +150,6 @@
       description: "Authentik: no automerge, major skips forbidden upstream",
       matchPackageNames: ["authentik", "/authentik/"],
       automerge: false,
-      // Do not even open the PR without dashboard approval: Renovate
-      // proposes the latest chart, which is always a forbidden major
-      // skip (e.g. #1060: 2026.2.3 -> 2026.11.0). Upgrades are manual,
-      // one major at a time.
-      dependencyDashboardApproval: true,
     },
 
     // Commit message & label rules

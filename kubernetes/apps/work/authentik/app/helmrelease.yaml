@@ -8,8 +8,9 @@ spec:
   chart:
     spec:
       chart: authentik
-      # Pin; Renovate bumps. Verify latest before merge.
-      version: 2026.11.0
+      # Authentik forbids major version skips: upgrade one major at a time,
+      # manually. Renovate automerge disabled for authentik (.renovaterc.json5).
+      version: 2025.10.3
       sourceRef: {kind: HelmRepository, name: authentik}
   values:
     authentik:

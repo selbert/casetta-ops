@@ -146,6 +146,12 @@
       automerge: true,
     },
 
+    {
+      description: "Authentik: no automerge, major skips forbidden upstream",
+      matchPackageNames: ["authentik", "/authentik/"],
+      automerge: false,
+    },
+
     // Commit message & label rules
     // Use `labels` (last rule wins) for renovate/* source labels so OCI Helm
     // charts (datasource=docker) receive `renovate/helm` instead of

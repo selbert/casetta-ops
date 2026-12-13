@@ -77,71 +77,17 @@ spec:
         ports:
           http:
             port: *port
-    # Split routes, same hostname, different trust:
-    # - app (HTTPRoute mmr) on envoy-internal only: direct LAN access,
-    #   no auth. Deliberate: LAN is trusted.
-    # - external (HTTPRoute mmr-external) on envoy-external only: remote
-    #   access via Cloudflare tunnel, gated by the mmr-oidc SecurityPolicy
-    #   (Authentik) which targets ONLY mmr-external. Do not remove that
-    #   policy while the external route exists, and never attach the app
-    #   route to envoy-external (that would bypass OIDC).
-    # - hayai (HTTPRoute mmr-hayai-external) on envoy-external only:
-    #   app.hayai.ch, gated by the separate mmr-hayai-oidc
-    #   SecurityPolicy (own redirectURL/cookies per hostname; see
-    #   securitypolicy.yaml). Additive: mmr.devtom.ch routes above are
-    #   unchanged. Never attach hayai to envoy-internal without a
-    #   hayai certificate (gateway cert only covers *.devtom.ch).
-    # forceRename pins names: with multiple routes app-template would
-    # otherwise suffix identifiers (mmr-app / mmr-external).
-    # NetworkPolicy restricts in-cluster ingress to both Envoy data planes.
+    # Routes (app.hayai.ch only; the old devtom hostname is gone,
+    # no redirect):
+    # - hayai (HTTPRoute mmr-hayai-external) on envoy-external:
+    #   browser UI gated by the mmr-hayai-oidc SecurityPolicy (see
+    #   securitypolicy.yaml).
+    # - api (HTTPRoute mmr-api) on envoy-external: machine API,
+    #   distinguished by an Authorization header, gated by the
+    #   mmr-api-jwt SecurityPolicy.
+    # forceRename pins route names. NetworkPolicy restricts
+    # in-cluster ingress to both Envoy data planes.
     route:
-      app:
-        forceRename: mmr
-        annotations:
-          # Same hostname as the external route, which Gatus already
-          # monitors as external; the internal route would be classified
-          # internal/guarded and false-fire GatusEndpointExposed because
-          # mmr.devtom.ch has a public DNS record by design.
-          gatus.home-operations.com/enabled: "false"
-        hostnames:
-          - "{{ .Release.Name }}.devtom.ch"
-        parentRefs:
-          - name: envoy-internal
-            namespace: network
-        rules:
-          - backendRefs:
-              - identifier: app
-                port: *port
-      external:
-        forceRename: mmr-external
-        hostnames:
-          - "{{ .Release.Name }}.devtom.ch"
-        parentRefs:
-          - name: envoy-external
-            namespace: network
-        rules:
-          # Quarkus management endpoints (/q/health, /q/metrics,
-          # /q/openapi, /q/swagger-ui, ...) must not be reachable
-          # externally, even behind OIDC: health stays internal
-          # (probes hit the pod directly; LAN route above is unchanged).
-          # Gateway API has no negative path match, so the more specific
-          # /q prefix rule wins over the catch-all below and redirects to
-          # the UI root instead of reaching the backend. PathPrefix is
-          # segment-aware: /q and /q/* match, /quick does not.
-          - matches:
-              - path:
-                  type: PathPrefix
-                  value: /q
-            filters:
-              - type: RequestRedirect
-                requestRedirect:
-                  path:
-                    type: ReplaceFullPath
-                    replaceFullPath: /
-                  statusCode: 302
-          - backendRefs:
-              - identifier: app
-                port: *port
       hayai:
         forceRename: mmr-hayai-external
         annotations:
@@ -158,7 +104,7 @@ spec:
           - name: envoy-external
             namespace: network
         rules:
-          # Same /q management-endpoint block as mmr-external above.
+          # /q management endpoints are not exposed externally.
           - matches:
               - path:
                   type: PathPrefix
@@ -173,17 +119,16 @@ spec:
           - backendRefs:
               - identifier: app
                 port: *port
-      # Machine API: same hostname/path as UI calls, distinguished by an
-      # Authorization header. Browser UI has no such header and stays on
-      # mmr-external (OIDC cookie). Bearer JWTs are issued by Authentik
+      # Machine API on app.hayai.ch, distinguished by an Authorization
+      # header. Browser UI has no such header and stays on
+      # mmr-hayai-external (OIDC cookie). Bearer JWTs are issued by Authentik
       # (client_credentials, or service-account app password exchanged for
       # a JWT) and validated by the mmr-api-jwt SecurityPolicy.
       api:
         forceRename: mmr-api
         hostnames:
-          - "{{ .Release.Name }}.devtom.ch"
-          # Additive: API also on app.hayai.ch. JWT issuer stays
-          # auth.devtom.ch for now (see securitypolicy.yaml phase-2 note).
+          # JWT issuer stays auth.devtom.ch for now (see
+          # securitypolicy.yaml phase-2 note).
           - "app.hayai.ch"
         parentRefs:
           - name: envoy-external

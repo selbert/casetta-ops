@@ -10,10 +10,9 @@ spec:
       chart: authentik
       # Authentik forbids major version skips: upgrade one major at a time,
       # manually. Renovate automerge disabled for authentik (.renovaterc.json5).
-      # Running 2026.5.6. Next upgradeable major is 2026.8.x
-      # (2026.8.7 latest 2026.8 chart). Sequence: 2026.8.7 -> 2026.11.x.
-      # Do not skip majors, do not merge Renovate #1060 (direct 2026.11.0).
-      version: 2026.8.7
+      # Running 2026.8.7. Final step of the sequence: 2026.8.7 -> 2026.11.0
+      # (latest chart). Do not skip majors on future upgrades.
+      version: 2026.11.0
       sourceRef: {kind: HelmRepository, name: authentik}
   values:
     authentik:

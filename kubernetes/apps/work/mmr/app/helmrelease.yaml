@@ -77,19 +77,34 @@ spec:
         ports:
           http:
             port: *port
-    # Attached to envoy-internal (LAN) and envoy-external (remote access
-    # via Cloudflare tunnel). External exposure is only safe because the
-    # mmr-oidc SecurityPolicy (Authentik) targets this HTTPRoute and thus
-    # enforces OIDC on both gateways; do not remove that policy while the
-    # external parentRef exists. NetworkPolicy still restricts in-cluster
-    # ingress to the Envoy data plane.
+    # Split routes, same hostname, different trust:
+    # - app (HTTPRoute mmr) on envoy-internal only: direct LAN access,
+    #   no auth. Deliberate: LAN is trusted.
+    # - external (HTTPRoute mmr-external) on envoy-external only: remote
+    #   access via Cloudflare tunnel, gated by the mmr-oidc SecurityPolicy
+    #   (Authentik) which targets ONLY mmr-external. Do not remove that
+    #   policy while the external route exists, and never attach the app
+    #   route to envoy-external (that would bypass OIDC).
+    # forceRename pins names: with multiple routes app-template would
+    # otherwise suffix identifiers (mmr-app / mmr-external).
+    # NetworkPolicy restricts in-cluster ingress to both Envoy data planes.
     route:
       app:
+        forceRename: mmr
         hostnames:
           - "{{ .Release.Name }}.devtom.ch"
         parentRefs:
           - name: envoy-internal
             namespace: network
+        rules:
+          - backendRefs:
+              - identifier: app
+                port: *port
+      external:
+        forceRename: mmr-external
+        hostnames:
+          - "{{ .Release.Name }}.devtom.ch"
+        parentRefs:
           - name: envoy-external
             namespace: network
         rules:

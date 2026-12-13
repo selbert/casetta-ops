@@ -38,8 +38,9 @@ spec:
 # for every account stays mandatory. Branding: the default brand
 # (devtom, branding-blueprint.yaml) applies to this hostname too
 # until Thomas creates a hayai brand; that is cosmetic, not auth.
-# DO NOT MERGE until the Authentik UI steps in the PR description are
-# done (provider redirect URI for app.hayai.ch at minimum).
+# Authentik provider redirect/logout URIs for app.hayai.ch were
+# configured by Thomas 2026-12-13 (logout URI is single-field and
+# now points at app.hayai.ch).
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:

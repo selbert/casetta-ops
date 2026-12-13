@@ -75,7 +75,10 @@ spec:
               # (Cloudflare edge terminates public TLS for the zone).
               # Locally-managed tunnel: this file is the ingress config,
               # nothing to change in the Cloudflare dashboard except DNS
-              # (external-dns, see cloudflare-dns domainFilters).
+              # DNS: app/auth CNAMEs -> external.devtom.ch created manually
+              # in Cloudflare (proxied); external-dns is NOT managing
+              # hayai.ch, do not add it to domainFilters or it will try
+              # to adopt/conflict with the manual records.
               - hostname: "app.hayai.ch"
                 originRequest:
                   http2Origin: true

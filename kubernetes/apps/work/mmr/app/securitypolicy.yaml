@@ -63,12 +63,10 @@ spec:
 # policy above is untouched, so mmr.devtom.ch keeps working even while
 # this policy is still Invalid (e.g. auth.hayai.ch DNS not yet live --
 # the controller must resolve the issuer to fetch discovery; it
-# recovers once external-dns has created the record and it resolves).
-#
-# DO NOT MERGE until Thomas has done the Authentik UI steps in the PR
-# description, at minimum adding the strict redirect URI
-#   https://app.hayai.ch/oauth2/callback
-# to the mmr OAuth2 provider (existing devtom redirect URI kept).
+# recovers once the manual Cloudflare CNAME resolves to the tunnel).
+# Authentik provider redirect URI https://app.hayai.ch/oauth2/callback
+# was added by Thomas 2026-12-13; logout URI (single field) now
+# points at https://app.hayai.ch/oauth2/logout.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:

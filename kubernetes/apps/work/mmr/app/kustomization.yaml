@@ -5,3 +5,5 @@ resources:
   - ./helmrelease.yaml
   - ./ocirepository.yaml
   - ./networkpolicy.yaml
+  - ./externalsecret-oidc.yaml
+  - ./securitypolicy.yaml

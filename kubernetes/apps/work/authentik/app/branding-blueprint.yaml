@@ -1,0 +1,68 @@
+---
+# Authentik login branding for devtom (auth.devtom.ch, used by mmr),
+# managed as code instead of clicking in System > Brands: the chart
+# mounts this ConfigMap at /blueprints/custom (values.blueprints in
+# helmrelease.yaml) and authentik auto-instantiates .yaml blueprints
+# found there, re-applying on change. Manual UI edits to the fields
+# below will be overwritten by the next blueprint apply -- edit here.
+#
+# The entry updates the existing default brand in place
+# (identifiers.domain: authentik-default). It deliberately does NOT
+# create a second brand for auth.devtom.ch and does not touch
+# default flows, attributes or certificates: a new brand without
+# flow_* set would change which authentication/invalidation flows
+# the login uses. Only branding_* fields are set, so everything else
+# on the brand is preserved.
+#
+# Logo/favicon are relative media paths (file-picker values):
+# branding-assets.yaml mounts the SVGs at /data/media/public/branding/
+# in server+worker, which authentik serves via signed /files/ URLs.
+# %(theme)s is replaced with light/dark by authentik.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: authentik-branding-blueprint
+data:
+  devtom-branding.yaml: |
+    # yaml-language-server: $schema=https://goauthentik.io/blueprints/schema.json
+    version: 1
+    metadata:
+      name: devtom-branding
+      labels:
+        blueprints.goauthentik.io/instantiate: "true"
+    entries:
+      - model: authentik_brands.brand
+        state: present
+        identifiers:
+          domain: authentik-default
+        attrs:
+          branding_title: devtom
+          branding_logo: branding/devtom-logo-%(theme)s.svg
+          branding_favicon: branding/devtom-favicon.svg
+          # Palette mirrors the mmr UI (home.html): light bg #f6f7f9 /
+          # accent #14532d, dark bg #10151b / accent #22c55e.
+          # Variables only -- no element selectors, and no child
+          # combinator (">"): authentik's brand-CSS rendering mangles
+          # it, silently invalidating the rule. Recheck after every
+          # authentik upgrade (Renovate automerge stays off, see
+          # .renovaterc.json5); custom CSS is an advanced feature and
+          # internal variable names may change.
+          branding_custom_css: |
+            :root, :host {
+              --ak-color-primary: #14532d;
+              --pf-global--primary-color--100: #14532d;
+              --pf-global--primary-color--200: #166534;
+              --pf-global--link--Color: #14532d;
+              --pf-global--link--Color--hover: #166534;
+              --ak-global--BackgroundColor--100: #f6f7f9;
+              --ak-global--Color--100: #17202a;
+            }
+            html[data-theme="dark"] {
+              --ak-color-primary: #22c55e;
+              --pf-global--primary-color--100: #22c55e;
+              --pf-global--primary-color--200: #4ade80;
+              --pf-global--link--Color: #22c55e;
+              --pf-global--link--Color--hover: #4ade80;
+              --ak-global--BackgroundColor--100: #10151b;
+              --ak-global--Color--100: #e8eef4;
+            }

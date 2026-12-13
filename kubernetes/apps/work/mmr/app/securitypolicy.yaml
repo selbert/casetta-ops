@@ -1,26 +1,4 @@
 ---
-# OIDC only on the external UI route. Internal route (mmr, envoy-internal)
-# is direct/no-auth by design (trusted LAN).
-# Issuer = Authentik application slug `mmr`.
-# Redirect must match Authentik exactly:
-#   https://mmr.devtom.ch/oauth2/callback
-apiVersion: gateway.envoyproxy.io/v1alpha1
-kind: SecurityPolicy
-metadata:
-  name: mmr-oidc
-spec:
-  targetRefs:
-    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: mmr-external}
-  oidc:
-    provider:
-      issuer: https://auth.devtom.ch/application/o/mmr/
-    clientID: 2vakDhzZH5h1qSv8Dz9jm841EGvIw40fxhgf7g80
-    clientSecret: {name: mmr-oidc-secret}
-    redirectURL: https://mmr.devtom.ch/oauth2/callback
-    logoutPath: /oauth2/logout
-    scopes: [openid, profile, email]
-    cookieNames: {accessToken: oidc-access-token, idToken: oidc-id-token}
----
 # Machine API auth, both flavours terminate in Authentik-issued JWTs:
 # 1. OAuth client_credentials (client_id + client_secret) for tenants.
 # 2. API-key style: per-tenant Authentik service account + app password,
@@ -36,7 +14,7 @@ spec:
 # only AFTER auth.hayai.ch DNS/JWKS is live, otherwise an unresolvable
 # remoteJWKS can invalidate this policy and break the devtom API.
 # Until then API clients keep using the auth.devtom.ch token endpoint;
-# those tokens work on both mmr.devtom.ch and app.hayai.ch.
+# those tokens work on app.hayai.ch (mmr.devtom.ch 308-redirects there).
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
@@ -59,11 +37,8 @@ spec:
 # app.hayai.ch to mmr-external would send the callback to
 # mmr.devtom.ch without the state cookie set on app.hayai.ch.
 # Same Authentik application/provider (slug `mmr`), client and secret
-# as mmr-oidc; only issuer host and redirectURL differ. The devtom
-# policy above is untouched, so mmr.devtom.ch keeps working even while
-# this policy is still Invalid (e.g. auth.hayai.ch DNS not yet live --
-# the controller must resolve the issuer to fetch discovery; it
-# recovers once the manual Cloudflare CNAME resolves to the tunnel).
+# as the retired mmr-oidc devtom policy; mmr.devtom.ch now only
+# 308-redirects to app.hayai.ch (internal LAN route unchanged).
 # Authentik provider redirect URI https://app.hayai.ch/oauth2/callback
 # was added by Thomas 2026-12-13; logout URI (single field) now
 # points at https://app.hayai.ch/oauth2/logout.

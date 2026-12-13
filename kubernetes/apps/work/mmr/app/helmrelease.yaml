@@ -111,6 +111,30 @@ spec:
           - backendRefs:
               - identifier: app
                 port: *port
+      # Machine API: same hostname/path as UI calls, distinguished by an
+      # Authorization header. Browser UI has no such header and stays on
+      # mmr-external (OIDC cookie). Bearer JWTs are issued by Authentik
+      # (client_credentials, or service-account app password exchanged for
+      # a JWT) and validated by the mmr-api-jwt SecurityPolicy.
+      api:
+        forceRename: mmr-api
+        hostnames:
+          - "{{ .Release.Name }}.devtom.ch"
+        parentRefs:
+          - name: envoy-external
+            namespace: network
+        rules:
+          - matches:
+              - path:
+                  type: PathPrefix
+                  value: /api
+                headers:
+                  - name: Authorization
+                    type: RegularExpression
+                    value: ".+"
+            backendRefs:
+              - identifier: app
+                port: *port
     # Writable /tmp for multipart upload temp files; the root filesystem
     # stays read-only, so without this uploads fail in-cluster.
     persistence:

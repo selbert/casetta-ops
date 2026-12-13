@@ -15,7 +15,7 @@ spec:
   oidc:
     provider:
       issuer: https://auth.devtom.ch/application/o/mmr/
-    clientID: 4kFQfw7XKLafRr59Qxdn3ruYwvqcsAg3Y10DxLzB
+    clientID: 2vakDhzZH5h1qSv8Dz9jm841EGvIw40fxhgf7g80
     # Secret must contain key `client-secret` (Envoy Gateway 1.10).
     clientSecret: {name: mmr-oidc-secret}
     redirectURL: https://mmr.devtom.ch/oauth2/callback

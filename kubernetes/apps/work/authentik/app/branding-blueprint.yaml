@@ -6,13 +6,19 @@
 # found there, re-applying on change. Manual UI edits to the fields
 # below will be overwritten by the next blueprint apply -- edit here.
 #
-# The entry updates the existing default brand in place
-# (identifiers.domain: authentik-default). It deliberately does NOT
-# create a second brand for auth.hayai.ch and does not touch
-# default flows, attributes or certificates: a new brand without
-# flow_* set would change which authentication/invalidation flows
-# the login uses. Only branding_* fields are set, so everything else
-# on the brand is preserved.
+# The entries update existing objects in place by stable identifier:
+# the default brand (domain: authentik-default), the default
+# authentication flow (slug: default-authentication-flow, title only
+# -- "Welcome to authentik!" is the flow title, not the brand title)
+# and the application (slug: mmr, display name only, so the OIDC
+# issuer .../application/o/mmr/ and provider stay untouched while
+# login/consent text says Hayai). It deliberately does NOT create a
+# second brand for auth.hayai.ch: a new brand without flow_* set
+# would change which authentication/invalidation flows the login
+# uses. Only the fields below are set, everything else is preserved.
+# Note: authentik's own default blueprint owns the flow title and
+# may restore it on upgrade; this blueprint re-applies on change,
+# recheck the login title after every authentik upgrade.
 #
 # Logo/favicon are relative media paths (file-picker values):
 # branding-assets.yaml mounts the SVGs at /data/media/public/branding/
@@ -66,3 +72,16 @@ data:
               --ak-global--BackgroundColor--100: #0b1220;
               --ak-global--Color--100: #e8eef8;
             }
+      - model: authentik_flows.flow
+        state: present
+        identifiers:
+          slug: default-authentication-flow
+        attrs:
+          title: Welcome to Hayai!
+      - model: authentik_core.application
+        state: present
+        identifiers:
+          slug: mmr
+        attrs:
+          name: Hayai
+          meta_launch_url: https://app.hayai.ch/

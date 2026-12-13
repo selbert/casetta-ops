@@ -14,7 +14,7 @@
 # only AFTER auth.hayai.ch DNS/JWKS is live, otherwise an unresolvable
 # remoteJWKS can invalidate this policy and break the devtom API.
 # Until then API clients keep using the auth.devtom.ch token endpoint;
-# those tokens work on app.hayai.ch (mmr.devtom.ch 308-redirects there).
+# those tokens work on app.hayai.ch (mmr.devtom.ch 301-redirects there).
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
@@ -38,7 +38,7 @@ spec:
 # mmr.devtom.ch without the state cookie set on app.hayai.ch.
 # Same Authentik application/provider (slug `mmr`), client and secret
 # as the retired mmr-oidc devtom policy; mmr.devtom.ch now only
-# 308-redirects to app.hayai.ch (internal LAN route unchanged).
+# 301-redirects to app.hayai.ch (internal LAN route unchanged).
 # Authentik provider redirect URI https://app.hayai.ch/oauth2/callback
 # was added by Thomas 2026-12-13; logout URI (single field) now
 # points at https://app.hayai.ch/oauth2/logout.

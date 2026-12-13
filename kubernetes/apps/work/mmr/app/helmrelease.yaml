@@ -81,8 +81,11 @@ spec:
     # - app (HTTPRoute mmr) on envoy-internal only: direct LAN access,
     #   no auth. Deliberate: LAN is trusted.
     # - external (HTTPRoute mmr-external) on envoy-external only:
-    #   mmr.devtom.ch phase-out redirect to app.hayai.ch (308, path and
-    #   query preserved, so API clients keep working during migration).
+    #   mmr.devtom.ch phase-out redirect to app.hayai.ch (301, path and
+    #   query preserved). app-template's values schema only allows
+    #   301/302 for RequestRedirect filters, so 308 is not usable here;
+    #   API clients should move to app.hayai.ch directly (301 may turn
+    #   POST into GET).
     #   No backend and no OIDC on this route anymore. Never attach the
     #   app route to envoy-external (that would bypass OIDC).
     # - hayai (HTTPRoute mmr-hayai-external) on envoy-external only:
@@ -128,7 +131,7 @@ spec:
                 requestRedirect:
                   scheme: https
                   hostname: app.hayai.ch
-                  statusCode: 308
+                  statusCode: 301
       hayai:
         forceRename: mmr-hayai-external
         annotations:
@@ -168,8 +171,8 @@ spec:
       api:
         forceRename: mmr-api
         hostnames:
-          # mmr.devtom.ch API calls hit the 308 redirect above and land
-          # here. JWT issuer stays auth.devtom.ch for now (see
+          # mmr.devtom.ch API calls hit the 301 redirect above and land
+          # here (GET only reliably; clients should use app.hayai.ch). JWT issuer stays auth.devtom.ch for now (see
           # securitypolicy.yaml phase-2 note).
           - "app.hayai.ch"
         parentRefs:

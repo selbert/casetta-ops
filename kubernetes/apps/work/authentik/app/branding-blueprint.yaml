@@ -6,19 +6,40 @@
 # found there, re-applying on change. Manual UI edits to the fields
 # below will be overwritten by the next blueprint apply -- edit here.
 #
-# The entries update existing objects in place by stable identifier:
-# the default brand (domain: authentik-default), the default
-# authentication flow (slug: default-authentication-flow, title only
-# -- "Welcome to authentik!" is the flow title, not the brand title)
-# and the application (slug: mmr, display name only, so the OIDC
-# issuer .../application/o/mmr/ and provider stay untouched while
-# login/consent text says Hayai). It deliberately does NOT create a
+# "Welcome to Hayai!" is scoped to Hayai only, NOT to every app:
+# "Welcome to authentik!" is the title of default-authentication-flow,
+# so renaming that flow would rename the login for all applications.
+# Instead this blueprint creates a dedicated authentication flow
+# (slug: hayai-authentication-flow, title "Welcome to Hayai!") and
+# points only the mmr OAuth2 provider's authentication_flow at it --
+# that provider field is the login page shown to unauthenticated
+# users of that one application. The provider's authorization_flow
+# (consent step for already logged-in users) is deliberately NOT
+# touched. The default brand's flow_authentication is pinned to
+# default-authentication-flow, so the authentik root login and every
+# other application keep the default flow/title unchanged (the pin
+# also stops authentik's slug-sorted fallback from ever picking the
+# Hayai flow as the brand default).
+#
+# The Hayai flow reuses the default flow's existing stages
+# (identification, password, MFA validation, user login, same orders
+# 10/20/30/100) and its two expression policies (password stage only
+# when not yet authenticated, MFA validation skipped for passwordless
+# WebAuthn), mirroring authentik's own
+# blueprints/default/flow-default-authentication-flow.yaml. Reusing
+# the stages means login behaviour (incl. MFA) stays identical to the
+# default and stage changes propagate; only the flow title differs.
+# Recheck the stage/policy names after every authentik upgrade
+# (Renovate automerge stays off): if upstream renames them, the
+# !Find lookups below fail the blueprint apply instead of silently
+# weakening the login.
+#
+# The application entry renames slug mmr's display name only, so the
+# OIDC issuer .../application/o/mmr/ stays untouched while
+# login/consent text says Hayai. It deliberately does NOT create a
 # second brand for auth.hayai.ch: a new brand without flow_* set
 # would change which authentication/invalidation flows the login
 # uses. Only the fields below are set, everything else is preserved.
-# Note: authentik's own default blueprint owns the flow title and
-# may restore it on upgrade; this blueprint re-applies on change,
-# recheck the login title after every authentik upgrade.
 #
 # Logo/favicon are relative media paths (file-picker values):
 # branding-assets.yaml mounts the SVGs at /data/media/public/branding/
@@ -42,6 +63,9 @@ data:
         identifiers:
           domain: authentik-default
         attrs:
+          # Pin the brand default to the stock flow: root login and
+          # all other apps keep "Welcome to authentik!".
+          flow_authentication: !Find [authentik_flows.flow, [slug, default-authentication-flow]]
           branding_title: Hayai
           branding_logo: branding/devtom-logo-%(theme)s.svg
           branding_favicon: branding/devtom-favicon.svg
@@ -72,12 +96,73 @@ data:
               --ak-global--BackgroundColor--100: #0b1220;
               --ak-global--Color--100: #e8eef8;
             }
+      # Dedicated Hayai login flow: same stages/policies as
+      # default-authentication-flow, only the title differs.
       - model: authentik_flows.flow
         state: present
+        id: hayai-authentication-flow
         identifiers:
-          slug: default-authentication-flow
+          slug: hayai-authentication-flow
         attrs:
+          designation: authentication
+          name: Welcome to Hayai!
           title: Welcome to Hayai!
+          authentication: none
+      - model: authentik_flows.flowstagebinding
+        state: present
+        identifiers:
+          order: 10
+          stage: !Find [authentik_stages_identification.identificationstage, [name, default-authentication-identification]]
+          target: !KeyOf hayai-authentication-flow
+      - model: authentik_flows.flowstagebinding
+        state: present
+        id: hayai-authentication-flow-password-binding
+        identifiers:
+          order: 20
+          stage: !Find [authentik_stages_password.passwordstage, [name, default-authentication-password]]
+          target: !KeyOf hayai-authentication-flow
+        attrs:
+          re_evaluate_policies: true
+      - model: authentik_flows.flowstagebinding
+        state: present
+        id: hayai-authentication-flow-authenticator-validation-binding
+        identifiers:
+          order: 30
+          stage: !Find [authentik_stages_authenticator_validate.authenticatorvalidatestage, [name, default-authentication-mfa-validation]]
+          target: !KeyOf hayai-authentication-flow
+      - model: authentik_flows.flowstagebinding
+        state: present
+        identifiers:
+          order: 100
+          stage: !Find [authentik_stages_user_login.userloginstage, [name, default-authentication-login]]
+          target: !KeyOf hayai-authentication-flow
+      # Same conditional-stage policies as the default flow, bound
+      # to the Hayai flow's stage bindings.
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          order: 10
+          target: !KeyOf hayai-authentication-flow-password-binding
+          policy: !Find [authentik_policies_expression.expressionpolicy, [name, default-authentication-flow-password-stage]]
+        attrs:
+          failure_result: true
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          order: 10
+          target: !KeyOf hayai-authentication-flow-authenticator-validation-binding
+          policy: !Find [authentik_policies_expression.expressionpolicy, [name, default-authentication-flow-authenticator-validate-stage]]
+        attrs:
+          failure_result: true
+      # Only the mmr provider uses the Hayai login flow.
+      # authentication_flow = login page; authorization_flow
+      # (consent) is left exactly as configured.
+      - model: authentik_providers_oauth2.oauth2provider
+        state: present
+        identifiers:
+          name: mmr
+        attrs:
+          authentication_flow: !KeyOf hayai-authentication-flow
       - model: authentik_core.application
         state: present
         identifiers:

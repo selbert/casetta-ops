@@ -42,6 +42,16 @@ spec:
     # this block against the chart's dind configuration on chart upgrades.
     template:
       spec:
+        # Pin runners to the two AM6 nodes: the N100 nodes have only
+        # 4 cores each and CI (tests + native build) starves them.
+        affinity:
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+                - matchExpressions:
+                    - key: kubernetes.io/hostname
+                      operator: In
+                      values: [am6-1, am6-2]
         # Runner image user is uid/gid 1001. fsGroup makes the shared
         # maven-cache PVC group-writable for every runner pod.
         securityContext:

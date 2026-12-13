@@ -15,6 +15,11 @@ spec:
       version: 2026.11.0
       sourceRef: {kind: HelmRepository, name: authentik}
   values:
+    # devtom login branding as code: blueprint ConfigMap mounted by the
+    # chart at /blueprints/custom in server+worker (only .yaml keys are
+    # discovered/applied). See branding-blueprint.yaml.
+    blueprints:
+      configMaps: [authentik-branding-blueprint]
     authentik:
       secret_key: file:///authentik-secret/secret-key
       error_reporting: {enabled: false}
@@ -25,8 +30,13 @@ spec:
       volumes:
         - name: authentik-secret
           secret: {secretName: authentik-secret}
+        # Brand logo/favicon SVGs; authentik resolves the relative
+        # media path branding/<file> under /data/media/public/.
+        - name: authentik-branding-assets
+          configMap: {name: authentik-branding-assets}
       volumeMounts:
         - {name: authentik-secret, mountPath: /authentik-secret, readOnly: true}
+        - {name: authentik-branding-assets, mountPath: /data/media/public/branding, readOnly: true}
       resources:
         requests: {cpu: 100m, memory: 512Mi}
         limits: {memory: 1Gi}
@@ -35,8 +45,13 @@ spec:
       volumes:
         - name: authentik-secret
           secret: {secretName: authentik-secret}
+        # Brand logo/favicon SVGs; authentik resolves the relative
+        # media path branding/<file> under /data/media/public/.
+        - name: authentik-branding-assets
+          configMap: {name: authentik-branding-assets}
       volumeMounts:
         - {name: authentik-secret, mountPath: /authentik-secret, readOnly: true}
+        - {name: authentik-branding-assets, mountPath: /data/media/public/branding, readOnly: true}
       resources:
         requests: {cpu: 100m, memory: 512Mi}
         limits: {memory: 1Gi}

@@ -6,3 +6,5 @@ resources:
   - ./externalsecret.yaml
   - ./helmrelease.yaml
   - ./httproute.yaml
+  - ./branding-blueprint.yaml
+  - ./branding-assets.yaml

@@ -7,7 +7,8 @@
 # envoy-internal is kept for direct LAN access.
 # SECURITY: this exposes the Authentik login to the internet via the
 # Cloudflare tunnel. MFA/passkey for every account is mandatory.
-# mmr itself stays internal-only; only the IdP is external.
+# mmr external route exists too, gated by OIDC (see mmr securitypolicy);
+# its internal route stays direct/no-auth on the trusted LAN.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:

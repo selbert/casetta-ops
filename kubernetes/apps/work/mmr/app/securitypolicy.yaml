@@ -1,5 +1,4 @@
 ---
-# DRAFT - replace REPLACE_CLIENT_ID with the Authentik client ID.
 # Issuer = Authentik application slug `mmr`.
 # Redirect must match Authentik exactly:
 #   https://mmr.devtom.ch/oauth2/callback
@@ -9,15 +8,15 @@ metadata:
   name: mmr-oidc
 spec:
   targetRefs:
+    # app-template route.app, single route: HTTPRoute name = release name.
     - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: mmr}
   oidc:
     provider:
       issuer: https://auth.devtom.ch/application/o/mmr/
-    clientID: REPLACE_CLIENT_ID
+    clientID: 4kFQfw7XKLafRr59Qxdn3ruYwvqcsAg3Y10DxLzB
+    # Secret must contain key `client-secret` (Envoy Gateway 1.10).
     clientSecret: {name: mmr-oidc-secret}
     redirectURL: https://mmr.devtom.ch/oauth2/callback
     logoutPath: /oauth2/logout
     scopes: [openid, profile, email]
     cookieNames: {accessToken: oidc-access-token, idToken: oidc-id-token}
-    # hmacSecret/encryptionSecret keys in mmr-oidc-secret; verify field
-    # names against deployed Envoy Gateway version before merge.

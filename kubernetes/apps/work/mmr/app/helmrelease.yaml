@@ -77,15 +77,20 @@ spec:
         ports:
           http:
             port: *port
-    # Internal only: the MMR API is unauthenticated, so it must never be
-    # attached to envoy-external. Reachable on the LAN via envoy-internal
-    # and in-cluster as mmr.work.svc.cluster.local:8080.
+    # Attached to envoy-internal (LAN) and envoy-external (remote access
+    # via Cloudflare tunnel). External exposure is only safe because the
+    # mmr-oidc SecurityPolicy (Authentik) targets this HTTPRoute and thus
+    # enforces OIDC on both gateways; do not remove that policy while the
+    # external parentRef exists. NetworkPolicy still restricts in-cluster
+    # ingress to the Envoy data plane.
     route:
       app:
         hostnames:
           - "{{ .Release.Name }}.devtom.ch"
         parentRefs:
           - name: envoy-internal
+            namespace: network
+          - name: envoy-external
             namespace: network
         rules:
           - backendRefs:

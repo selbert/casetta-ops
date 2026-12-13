@@ -13,7 +13,7 @@ spec:
       # Running 2026.2.3 (merged #1059). Next upgradeable major is 2026.5.x
       # (2026.5.6 latest 2026.5 chart). Sequence: 2026.5.6 -> 2026.8.x
       # -> 2026.8.x -> 2026.11.x. Do not skip majors.
-      version: 2026.2.3
+      version: 2026.5.6
       sourceRef: {kind: HelmRepository, name: authentik}
   values:
     authentik:

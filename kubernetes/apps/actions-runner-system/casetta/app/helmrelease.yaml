@@ -35,7 +35,8 @@ spec:
     # containerMode is set and those injected values cannot be overridden,
     # so the documented DinD configuration (Kubernetes >= 1.29 sidecar
     # form) is copied here to set explicit ephemeral-storage
-    # requests/limits on BOTH the runner and the dind container. Without
+    # requests/limits (ephemeral-storage AND memory) on BOTH the runner
+    # and the dind container. Without
     # them, DinD image layers/build cache in the pod's ephemeral storage
     # can get the runner pod evicted mid-job (run cancelled). Re-check
     # this block against the chart's dind configuration on chart upgrades.
@@ -90,8 +91,17 @@ spec:
               periodSeconds: 5
             resources:
               requests:
+                cpu: 500m
+                memory: 1Gi
                 ephemeral-storage: 10Gi
               limits:
+                # The Quarkus native (GraalVM) container build runs INSIDE
+                # this DinD daemon, so its memory is charged to this
+                # container's cgroup. Without a limit here GraalVM sizes
+                # its heap from total NODE memory and can starve the node
+                # (runner limit alone does not bound it). 8Gi caps the
+                # native build; raise if native builds OOM (exit 137).
+                memory: 8Gi
                 ephemeral-storage: 20Gi
             volumeMounts:
               - name: work
@@ -119,8 +129,10 @@ spec:
               # so setup-java/Maven cannot write ~/.m2/settings.xml
               # (EACCES). With the cache elsewhere, ~/.m2 stays in the
               # runner home and is writable by uid 1001.
+              # -Xmx2g: cap Maven heap explicitly instead of JVM ergonomics
+              # sizing from host memory; runner limit below is the hard cap.
               - name: MAVEN_OPTS
-                value: -Dmaven.repo.local=/home/runner/maven-cache
+                value: -Xmx2g -Dmaven.repo.local=/home/runner/maven-cache
             volumeMounts:
               - name: work
                 mountPath: /home/runner/_work
@@ -136,7 +148,8 @@ spec:
                 # runner's ephemeral storage (Maven cache is on the PVC).
                 ephemeral-storage: 5Gi
               limits:
-                # Native GraalVM container build is the heavy job.
+                # Hard cap for Maven/tests in the runner container.
+                # (Native GraalVM build is capped by the dind limit.)
                 memory: 6Gi
                 ephemeral-storage: 10Gi
         volumes:

@@ -16,8 +16,20 @@ metadata:
   annotations:
     # Intentionally public (see header): classify as external in Gatus
     # so GatusEndpointExposed does not fire and GatusEndpointDown covers it.
+    # guarded: false is load-bearing: gatus-sidecar inherits the endpoint
+    # template from parentRefs[0] only, which is envoy-internal here, whose
+    # template sets guarded: true (DNS probe expecting NXDOMAIN) plus
+    # ui hide-*. Without the override this intentionally-public hostname
+    # becomes a DNS-type endpoint that fails precisely because it resolves
+    # (GatusEndpointDown, type=DNS, len([BODY]) == 0). The override turns
+    # it back into a normal external HTTP probe via public DNS, matching
+    # authentik-hayai below. Do not remove while envoy-internal is first.
     gatus.home-operations.com/endpoint: |-
       group: external
+      guarded: false
+      ui:
+        hide-hostname: false
+        hide-url: false
       client:
         dns-resolver: tcp://1.1.1.1:53
 spec:

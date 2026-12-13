@@ -48,8 +48,9 @@ spec:
       primary:
         persistence:
           enabled: true
-          storageClass: ceph-block
-          size: 5Gi
+          # PVC created/restored by the volsync component (APP=authentik),
+          # which also backs it up; same pattern as the other apps.
+          existingClaim: authentik
         resources:
           requests: {cpu: 50m, memory: 256Mi}
           limits: {memory: 512Mi}

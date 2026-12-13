@@ -29,6 +29,14 @@ spec:
 # Envoy validates the JWT against Authentik JWKS; no auth filter in app,
 # no static API keys in the cluster. Provider must keep an RS256 signing
 # key (discovery advertises RS256) and the client_credentials grant.
+# hayai.ch phase 2 (NOT in this change): tokens minted via
+# https://auth.hayai.ch/application/o/token/ carry iss
+# https://auth.hayai.ch/application/o/mmr/ and are rejected here until
+# a second jwt provider (that issuer + its /jwks/) is added. Add it
+# only AFTER auth.hayai.ch DNS/JWKS is live, otherwise an unresolvable
+# remoteJWKS can invalidate this policy and break the devtom API.
+# Until then API clients keep using the auth.devtom.ch token endpoint;
+# those tokens work on both mmr.devtom.ch and app.hayai.ch.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
@@ -45,3 +53,35 @@ spec:
         claimToHeaders:
           - claim: sub
             header: x-auth-subject
+---
+# hayai.ch UI OIDC: separate policy/route because an Envoy OIDC policy
+# has exactly one redirectURL and host-only cookies -- adding
+# app.hayai.ch to mmr-external would send the callback to
+# mmr.devtom.ch without the state cookie set on app.hayai.ch.
+# Same Authentik application/provider (slug `mmr`), client and secret
+# as mmr-oidc; only issuer host and redirectURL differ. The devtom
+# policy above is untouched, so mmr.devtom.ch keeps working even while
+# this policy is still Invalid (e.g. auth.hayai.ch DNS not yet live --
+# the controller must resolve the issuer to fetch discovery; it
+# recovers once external-dns has created the record and it resolves).
+#
+# DO NOT MERGE until Thomas has done the Authentik UI steps in the PR
+# description, at minimum adding the strict redirect URI
+#   https://app.hayai.ch/oauth2/callback
+# to the mmr OAuth2 provider (existing devtom redirect URI kept).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: mmr-hayai-oidc
+spec:
+  targetRefs:
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: mmr-hayai-external}
+  oidc:
+    provider:
+      issuer: https://auth.hayai.ch/application/o/mmr/
+    clientID: 2vakDhzZH5h1qSv8Dz9jm841EGvIw40fxhgf7g80
+    clientSecret: {name: mmr-oidc-secret}
+    redirectURL: https://app.hayai.ch/oauth2/callback
+    logoutPath: /oauth2/logout
+    scopes: [openid, profile, email]
+    cookieNames: {accessToken: oidc-access-token, idToken: oidc-id-token}

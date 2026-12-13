@@ -65,6 +65,27 @@ spec:
         data:
           config.yaml: |-
             ingress:
+              # hayai.ch (additive, devtom wildcard below unchanged):
+              # explicit hostnames only, no *.hayai.ch wildcard, so no
+              # other hayai subdomain can reach the cluster. Same origin
+              # as devtom: originServerName stays external.${SECRET_DOMAIN}
+              # so cloudflared validates the existing *.${SECRET_DOMAIN}
+              # Envoy certificate; the hayai Host header is preserved and
+              # Envoy routes on it. No hayai origin certificate needed
+              # (Cloudflare edge terminates public TLS for the zone).
+              # Locally-managed tunnel: this file is the ingress config,
+              # nothing to change in the Cloudflare dashboard except DNS
+              # (external-dns, see cloudflare-dns domainFilters).
+              - hostname: "app.hayai.ch"
+                originRequest:
+                  http2Origin: true
+                  originServerName: external.${SECRET_DOMAIN}
+                service: https://envoy-external.{{ .Release.Namespace }}.svc.cluster.local:443
+              - hostname: "auth.hayai.ch"
+                originRequest:
+                  http2Origin: true
+                  originServerName: external.${SECRET_DOMAIN}
+                service: https://envoy-external.{{ .Release.Namespace }}.svc.cluster.local:443
               - hostname: "*.${SECRET_DOMAIN}"
                 originRequest:
                   http2Origin: true

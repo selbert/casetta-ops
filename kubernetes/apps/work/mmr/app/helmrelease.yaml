@@ -77,61 +77,17 @@ spec:
         ports:
           http:
             port: *port
-    # Split routes, same hostname, different trust:
-    # - app (HTTPRoute mmr) on envoy-internal only: direct LAN access,
-    #   no auth. Deliberate: LAN is trusted.
-    # - external (HTTPRoute mmr-external) on envoy-external only:
-    #   mmr.devtom.ch phase-out redirect to app.hayai.ch (301, path and
-    #   query preserved). app-template's values schema only allows
-    #   301/302 for RequestRedirect filters, so 308 is not usable here;
-    #   API clients should move to app.hayai.ch directly (301 may turn
-    #   POST into GET).
-    #   No backend and no OIDC on this route anymore. Never attach the
-    #   app route to envoy-external (that would bypass OIDC).
-    # - hayai (HTTPRoute mmr-hayai-external) on envoy-external only:
-    #   app.hayai.ch, gated by the mmr-hayai-oidc SecurityPolicy (see
-    #   securitypolicy.yaml). Never attach hayai to envoy-internal
-    #   without a hayai certificate (gateway cert only covers
-    #   *.devtom.ch).
-    # forceRename pins names: with multiple routes app-template would
-    # otherwise suffix identifiers (mmr-app / mmr-external).
-    # NetworkPolicy restricts in-cluster ingress to both Envoy data planes.
+    # Routes (app.hayai.ch only; the old devtom hostname is gone,
+    # no redirect):
+    # - hayai (HTTPRoute mmr-hayai-external) on envoy-external:
+    #   browser UI gated by the mmr-hayai-oidc SecurityPolicy (see
+    #   securitypolicy.yaml).
+    # - api (HTTPRoute mmr-api) on envoy-external: machine API,
+    #   distinguished by an Authorization header, gated by the
+    #   mmr-api-jwt SecurityPolicy.
+    # forceRename pins route names. NetworkPolicy restricts
+    # in-cluster ingress to both Envoy data planes.
     route:
-      app:
-        forceRename: mmr
-        annotations:
-          # Same hostname as the external route, which Gatus already
-          # monitors as external; the internal route would be classified
-          # internal/guarded and false-fire GatusEndpointExposed because
-          # mmr.devtom.ch has a public DNS record by design.
-          gatus.home-operations.com/enabled: "false"
-        hostnames:
-          - "{{ .Release.Name }}.devtom.ch"
-        parentRefs:
-          - name: envoy-internal
-            namespace: network
-        rules:
-          - backendRefs:
-              - identifier: app
-                port: *port
-      external:
-        forceRename: mmr-external
-        annotations:
-          # Redirect-only phase-out route; app.hayai.ch is monitored
-          # via mmr-hayai-external instead.
-          gatus.home-operations.com/enabled: "false"
-        hostnames:
-          - "{{ .Release.Name }}.devtom.ch"
-        parentRefs:
-          - name: envoy-external
-            namespace: network
-        rules:
-          - filters:
-              - type: RequestRedirect
-                requestRedirect:
-                  scheme: https
-                  hostname: app.hayai.ch
-                  statusCode: 301
       hayai:
         forceRename: mmr-hayai-external
         annotations:
@@ -148,7 +104,7 @@ spec:
           - name: envoy-external
             namespace: network
         rules:
-          # Same /q management-endpoint block as mmr-external above.
+          # /q management endpoints are not exposed externally.
           - matches:
               - path:
                   type: PathPrefix
@@ -171,8 +127,7 @@ spec:
       api:
         forceRename: mmr-api
         hostnames:
-          # mmr.devtom.ch API calls hit the 301 redirect above and land
-          # here (GET only reliably; clients should use app.hayai.ch). JWT issuer stays auth.devtom.ch for now (see
+          # JWT issuer stays auth.devtom.ch for now (see
           # securitypolicy.yaml phase-2 note).
           - "app.hayai.ch"
         parentRefs:

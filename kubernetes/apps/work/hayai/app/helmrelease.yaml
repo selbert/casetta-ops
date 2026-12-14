@@ -1,0 +1,156 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: hayai
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: hayai
+  interval: 1h
+  values:
+    controllers:
+      hayai:
+        strategy: RollingUpdate
+        containers:
+          app:
+            image:
+              repository: ghcr.io/selbert/hayai
+              # Native image. Pin to native-vX.Y.Z for reproducible deploys;
+              # Renovate can bump the pinned tag.
+              # Rollback: ghcr.io/selbert/hayai:native-v2.3.0.
+              tag: native-v3.0.0
+            env:
+              TZ: Europe/Zurich
+            probes:
+              liveness: &probes
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /q/health/live
+                    port: &port 8080
+                  initialDelaySeconds: 5
+                  periodSeconds: 10
+                  timeoutSeconds: 2
+                  failureThreshold: 3
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /q/health/ready
+                    port: *port
+                  initialDelaySeconds: 5
+                  periodSeconds: 10
+                  timeoutSeconds: 2
+                  failureThreshold: 3
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /q/health
+                    port: *port
+                  periodSeconds: 5
+                  failureThreshold: 12
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests:
+                cpu: 50m
+                memory: 128Mi
+              limits:
+                memory: 512Mi
+    defaultPodOptions:
+      securityContext:
+        runAsNonRoot: true
+        # Native image runs as uid 1001.
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        fsGroupChangePolicy: OnRootMismatch
+    service:
+      app:
+        ports:
+          http:
+            port: *port
+    # Routes (app.hayai.ch only; the old devtom hostname is gone,
+    # no redirect):
+    # - hayai (HTTPRoute hayai-external) on envoy-external:
+    #   browser UI gated by the hayai-oidc SecurityPolicy (see
+    #   securitypolicy.yaml).
+    # - api (HTTPRoute hayai-api) on envoy-external: machine API,
+    #   distinguished by an Authorization header, gated by the
+    #   hayai-api-jwt SecurityPolicy.
+    # forceRename pins route names. NetworkPolicy restricts
+    # in-cluster ingress to both Envoy data planes.
+    route:
+      hayai:
+        forceRename: hayai-external
+        annotations:
+          # Intentionally public: classify as external in Gatus (same
+          # pattern as authentik) so GatusEndpointExposed does not fire
+          # and GatusEndpointDown covers app.hayai.ch via public DNS.
+          gatus.home-operations.com/endpoint: |-
+            group: external
+            client:
+              dns-resolver: tcp://1.1.1.1:53
+        hostnames:
+          - "app.hayai.ch"
+        parentRefs:
+          - name: envoy-external
+            namespace: network
+        rules:
+          # /q management endpoints are not exposed externally.
+          - matches:
+              - path:
+                  type: PathPrefix
+                  value: /q
+            filters:
+              - type: RequestRedirect
+                requestRedirect:
+                  path:
+                    type: ReplaceFullPath
+                    replaceFullPath: /
+                  statusCode: 302
+          - backendRefs:
+              - identifier: app
+                port: *port
+      # Machine API on app.hayai.ch, distinguished by an Authorization
+      # header. Browser UI has no such header and stays on
+      # hayai-external (OIDC cookie). Bearer credential values are
+      # issued by Authentik (client_credentials, or service-account app
+      # password exchanged for a JWT) and validated by the hayai-api-jwt
+      # SecurityPolicy.
+      api:
+        forceRename: hayai-api
+        hostnames:
+          # JWT issuer stays auth.devtom.ch for now (see
+          # securitypolicy.yaml phase-2 note).
+          - "app.hayai.ch"
+        parentRefs:
+          - name: envoy-external
+            namespace: network
+        rules:
+          - matches:
+              - path:
+                  type: PathPrefix
+                  value: /api
+                headers:
+                  - name: Authorization
+                    type: RegularExpression
+                    value: ".+"
+            backendRefs:
+              - identifier: app
+                port: *port
+    # Writable /tmp for multipart upload temp files; the root filesystem
+    # stays read-only, so without this uploads fail in-cluster.
+    persistence:
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp

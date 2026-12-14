@@ -1,0 +1,56 @@
+---
+# Machine API auth, both flavours terminate in Authentik-issued JWTs:
+# 1. OAuth client_credentials (client_id + client_secret) for tenants.
+# 2. API-key style: per-tenant Authentik service account + app password,
+#    exchanged at https://auth.devtom.ch/application/o/token/
+#    (grant_type=client_credentials, username, password=app password).
+# Envoy validates the JWT against Authentik JWKS; no auth filter in app,
+# no static API keys in the cluster. Provider must keep an RS256 signing
+# key (discovery advertises RS256) and the client_credentials grant.
+# hayai.ch phase 2 (NOT in this change): tokens minted via
+# https://auth.hayai.ch/application/o/token/ carry iss
+# https://auth.hayai.ch/application/o/mmr/ and are rejected here until
+# a second jwt provider (that issuer + its /jwks/) is added. Add it
+# only AFTER auth.hayai.ch DNS/JWKS is live, otherwise an unresolvable
+# remoteJWKS can invalidate this policy and break the devtom API.
+# Until then API clients keep using the auth.devtom.ch token endpoint;
+# those tokens work on app.hayai.ch.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: hayai-api-jwt
+spec:
+  targetRefs:
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: hayai-api}
+  jwt:
+    providers:
+      - name: authentik-hayai
+        issuer: https://auth.devtom.ch/application/o/mmr/
+        remoteJWKS:
+          uri: https://auth.devtom.ch/application/o/mmr/jwks/
+        claimToHeaders:
+          - claim: sub
+            header: x-auth-subject
+---
+# hayai.ch UI OIDC: Envoy OIDC policy has exactly one redirectURL
+# and host-only cookies, hence a dedicated policy for app.hayai.ch.
+# Same Authentik application/provider (slug `mmr`), client and secret.
+# Authentik provider redirect URI https://app.hayai.ch/oauth2/callback
+# was added by Thomas 2026-12-13; logout URI (single field) now
+# points at https://app.hayai.ch/oauth2/logout.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: hayai-oidc
+spec:
+  targetRefs:
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: hayai-external}
+  oidc:
+    provider:
+      issuer: https://auth.hayai.ch/application/o/mmr/
+    clientID: 2vakDhzZH5h1qSv8Dz9jm841EGvIw40fxhgf7g80
+    clientSecret: {name: hayai-oidc-secret}
+    redirectURL: https://app.hayai.ch/oauth2/callback
+    logoutPath: /oauth2/logout
+    scopes: [openid, profile, email]
+    cookieNames: {accessToken: oidc-access-token, idToken: oidc-id-token}

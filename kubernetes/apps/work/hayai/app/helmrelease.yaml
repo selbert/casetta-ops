@@ -23,6 +23,28 @@ spec:
               tag: native-v3.1.0
             env:
               TZ: Europe/Zurich
+              # Tenancy enforce, direct (no real users yet). The app
+              # trusts only gateway-asserted X-Hayai-* headers (see
+              # securitypolicy.yaml); NetworkPolicy admits only
+              # envoy-external. Registry: operator tenant only for
+              # now -- Thomas's browser user must carry
+              # hayai_tenant_id=hayai-operator-prod and all four
+              # hayai-api-* groups in Authentik. Customer tenants
+              # (one per company/environment) are added here in the
+              # same reviewed change that provisions their Authentik
+              # groups/attributes/service accounts; machine tenants
+              # bind credential-ids instead of allow-any-credential.
+              # NOTE: the orca demo tenant hayai-demo was instructed
+              # in Authentik (2026-12-14) but is NOT registered
+              # here yet, so demo tokens fail closed in tenancy
+              # enforce until its tenant id, scopes and credential
+              # binding are added in a reviewed change.
+              APP_TENANCY_MODE: enforce
+              APP_TENANCY_EXPECTED_AUDIENCE: https://app.hayai.ch/api
+              APP_TENANCY_TRUSTED_ISSUERS: https://auth.hayai.ch/application/o/mmr/
+              APP_TENANCY_TENANT_IDS: hayai-operator-prod
+              APP_TENANCY_TENANT_HAYAI_OPERATOR_PROD_ALLOW_ANY_CREDENTIAL: "true"
+              APP_TENANCY_TENANT_HAYAI_OPERATOR_PROD_SCOPES: detect,validate,parse,convert
             probes:
               liveness: &probes
                 enabled: true
@@ -78,16 +100,17 @@ spec:
         ports:
           http:
             port: *port
-    # Routes (app.hayai.ch only; the old devtom hostname is gone,
-    # no redirect):
-    # - hayai (HTTPRoute hayai-external) on envoy-external:
-    #   browser UI gated by the hayai-oidc SecurityPolicy (see
-    #   securitypolicy.yaml).
-    # - api (HTTPRoute hayai-api) on envoy-external: machine API,
-    #   distinguished by an Authorization header, gated by the
-    #   hayai-api-jwt SecurityPolicy.
-    # forceRename pins route names. NetworkPolicy restricts
-    # in-cluster ingress to both Envoy data planes.
+    # Routes (app.hayai.ch only, envoy-external; see
+    # securitypolicy.yaml for the auth contract):
+    # - hayai-external: browser UI + OAuth callback/logout, OIDC.
+    # - hayai-browser-api: /api with the OIDC session cookie, OIDC +
+    #   forwarded-token JWT validation + per-operation authorization.
+    # - hayai-api: /api with an Authorization header, machine Bearer
+    #   JWT (app-password exchange) + per-operation authorization.
+    # - hayai-api-anonymous: remaining /api (no header, no cookie)
+    #   -> 401 JSON direct response, never a login redirect.
+    # Header matches give the first two /api routes precedence over
+    # the anonymous one. forceRename pins route names.
     route:
       hayai:
         forceRename: hayai-external
@@ -120,17 +143,50 @@ spec:
           - backendRefs:
               - identifier: app
                 port: *port
-      # Machine API on app.hayai.ch, distinguished by an Authorization
-      # header. Browser UI has no such header and stays on
-      # hayai-external (OIDC cookie). Bearer credential values are
-      # issued by Authentik (client_credentials, or service-account app
-      # password exchanged for a JWT) and validated by the hayai-api-jwt
-      # SecurityPolicy.
+            filters:
+              # UI route asserts no identity headers; strip any
+              # client-supplied ones so they can never be trusted.
+              - type: RequestHeaderModifier
+                requestHeaderModifier:
+                  remove:
+                    - X-Hayai-Tenant-Id
+                    - X-Hayai-Credential-Id
+                    - X-Hayai-Scopes
+                    - X-Hayai-Issuer
+                    - X-Hayai-Audience
+                    - X-Hayai-Gateway-Assertion
+                    - x-auth-subject
+      browser-api:
+        forceRename: hayai-browser-api
+        hostnames:
+          - "app.hayai.ch"
+        parentRefs:
+          - name: envoy-external
+            namespace: network
+        rules:
+          - matches:
+              - path:
+                  type: PathPrefix
+                  value: /api
+                headers:
+                  - name: Cookie
+                    type: RegularExpression
+                    value: ".*oidc-access-token[^=;]*=.*"
+            backendRefs:
+              - identifier: app
+                port: *port
+            filters:
+              # Asserted X-Hayai-* headers are owned by the JWT
+              # claimToHeaders mapping (client values stripped by
+              # the JWT filter); only the unasserted gateway
+              # assertion header is removed here.
+              - type: RequestHeaderModifier
+                requestHeaderModifier:
+                  remove:
+                    - X-Hayai-Gateway-Assertion
       api:
         forceRename: hayai-api
         hostnames:
-          # JWT issuer stays auth.devtom.ch for now (see
-          # securitypolicy.yaml phase-2 note).
           - "app.hayai.ch"
         parentRefs:
           - name: envoy-external
@@ -147,6 +203,29 @@ spec:
             backendRefs:
               - identifier: app
                 port: *port
+            filters:
+              - type: RequestHeaderModifier
+                requestHeaderModifier:
+                  remove:
+                    - X-Hayai-Gateway-Assertion
+      api-anonymous:
+        forceRename: hayai-api-anonymous
+        hostnames:
+          - "app.hayai.ch"
+        parentRefs:
+          - name: envoy-external
+            namespace: network
+        rules:
+          - matches:
+              - path:
+                  type: PathPrefix
+                  value: /api
+            filters:
+              - type: ExtensionRef
+                extensionRef:
+                  group: gateway.envoyproxy.io
+                  kind: HTTPRouteFilter
+                  name: hayai-api-unauthorized
     # Writable /tmp for multipart upload temp files; the root filesystem
     # stays read-only, so without this uploads fail in-cluster.
     persistence:

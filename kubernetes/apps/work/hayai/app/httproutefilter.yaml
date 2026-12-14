@@ -1,0 +1,21 @@
+---
+# Anonymous /api (no Authorization header, no OIDC session cookie)
+# gets 401 JSON from the gateway, never a login redirect and never
+# the backend. Route precedence does the selection: /api with an
+# Authorization header matches hayai-api, /api with the session
+# cookie matches hayai-browser-api (both have a header match), and
+# only the remaining anonymous /api requests land here.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: hayai-api-unauthorized
+spec:
+  directResponse:
+    contentType: application/json
+    statusCode: 401
+    header:
+      set:
+        - {name: WWW-Authenticate, value: Bearer}
+    body:
+      type: Inline
+      inline: '{"status":401,"errorCode":"AUTHENTICATION_REQUIRED","message":"Authentication required: log in via the browser UI or send a Bearer token","diagnostics":[]}'

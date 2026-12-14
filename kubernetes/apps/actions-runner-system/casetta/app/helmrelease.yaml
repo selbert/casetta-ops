@@ -26,7 +26,7 @@ spec:
     # Ephemeral runners; one kept warm so jobs do not wait for pod start
     # and image pull. Cap concurrency for home hardware.
     minRunners: 1
-    maxRunners: 5
+    maxRunners: 3
     # Docker-in-Docker, explicit template instead of `containerMode: dind`:
     # mmr CI builds images (buildx) and runs the Quarkus native container
     # build, so a privileged docker sidecar is required (that is why the
@@ -101,8 +101,8 @@ spec:
               periodSeconds: 5
             resources:
               requests:
-                cpu: 500m
-                memory: 1Gi
+                cpu: 2500m
+                memory: 7Gi
                 ephemeral-storage: 10Gi
               limits:
                 # The Quarkus native (GraalVM) container build runs INSIDE
@@ -152,8 +152,8 @@ spec:
                 mountPath: /home/runner/maven-cache
             resources:
               requests:
-                cpu: 500m
-                memory: 1Gi
+                cpu: 1500m
+                memory: 3Gi
                 # Checkout, build outputs and tool downloads land in the
                 # runner's ephemeral storage (Maven cache is on the PVC).
                 ephemeral-storage: 5Gi

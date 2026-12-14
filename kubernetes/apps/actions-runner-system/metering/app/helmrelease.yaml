@@ -31,7 +31,7 @@ spec:
     # start beats an idle pod) and concurrency capped at 2 so metering
     # cannot starve the hayai scale set on the same am6 nodes.
     minRunners: 0
-    maxRunners: 2
+    maxRunners: 1
     # Docker-in-Docker, explicit template instead of `containerMode: dind`:
     # hayai-metering CI builds images (buildx) and may run the Quarkus
     # native container
@@ -107,8 +107,8 @@ spec:
               periodSeconds: 5
             resources:
               requests:
-                cpu: 500m
-                memory: 1Gi
+                cpu: 2500m
+                memory: 7Gi
                 ephemeral-storage: 10Gi
               limits:
                 # The Quarkus native (GraalVM) container build runs INSIDE
@@ -158,8 +158,8 @@ spec:
                 mountPath: /home/runner/maven-cache
             resources:
               requests:
-                cpu: 500m
-                memory: 1Gi
+                cpu: 1500m
+                memory: 3Gi
                 # Checkout, build outputs and tool downloads land in the
                 # runner's ephemeral storage (Maven cache is on the PVC).
                 ephemeral-storage: 5Gi

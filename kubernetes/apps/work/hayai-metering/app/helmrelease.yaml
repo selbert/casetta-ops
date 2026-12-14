@@ -81,6 +81,18 @@ spec:
       postgres:
         replicas: 1
         strategy: Recreate
+        pod:
+          securityContext:
+            # Official postgres image defaults to root (entrypoint
+            # drops to uid 999 via gosu), which conflicts with
+            # runAsNonRoot in defaultPodOptions. Run directly as the
+            # postgres user (999, matching VolSync PUID/PGID in
+            # ks.yaml); fsGroup makes the PVC group-writable for it.
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            fsGroup: 999
+            fsGroupChangePolicy: OnRootMismatch
         containers:
           postgres:
             image:
@@ -113,6 +125,9 @@ spec:
                   failureThreshold: 3
             securityContext:
               allowPrivilegeEscalation: false
+              runAsNonRoot: true
+              runAsUser: 999
+              runAsGroup: 999
               capabilities: {drop: ["ALL"]}
             resources:
               requests: {cpu: 50m, memory: 256Mi}
@@ -134,6 +149,17 @@ spec:
             port: 5432
     # No route: internal only (see networkpolicy.yaml).
     persistence:
+      # Writable /tmp for the Vert.x cache dir; the app container root
+      # filesystem stays read-only, so without this Quarkus fails to
+      # start in-cluster (FileSystemException: /tmp/vertx-cache:
+      # Read-only file system). Same pattern as mmr. Mounted only into
+      # the app container, not Postgres.
+      tmp:
+        type: emptyDir
+        advancedMounts:
+          hayai-metering:
+            app:
+              - path: /tmp
       data:
         # PVC created/restored + backed up by the volsync component
         # (APP=hayai-metering in ks.yaml), same pattern as authentik.

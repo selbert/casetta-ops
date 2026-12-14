@@ -94,6 +94,18 @@ spec:
     # default-provider-invalidation-flow unless full Authentik SLO
     # is explicitly desired; the post-logout redirect returns the
     # browser to Hayai, which then starts a fresh login.
+    # IMPORTANT: keep Authentik "Include claims in id_token" ON.
+    # Despite the label, Authentik includes scope-mapping claims
+    # in BOTH the ID token and the access token only when it is
+    # enabled. Turning it OFF removes aud override, hayai_tenant_id
+    # and hayai_scopes from the forwarded browser access token;
+    # aud reverts to client_id and Envoy correctly rejects it
+    # against audiences below with "Audiences in Jwt are not
+    # allowed" immediately after login. Do not "fix" that by
+    # silently switching audiences to client_id: explicit API
+    # audience is the accepted contract. If RP-initiated logout
+    # still rejects the ID token after the Post Logout URI is
+    # registered, split browser/machine providers instead.
     logoutPath: /oauth2/logout
     # Request every operation scope; the IdP mappings must only
     # grant the ones the user's groups entitle (see header).

@@ -86,6 +86,18 @@ spec:
     clientID: 2vakDhzZH5h1qSv8Dz9jm841EGvIw40fxhgf7g80
     clientSecret: {name: hayai-oidc-secret}
     redirectURL: https://app.hayai.ch/oauth2/callback
+    # Logout: Envoy clears its cookies, then redirects to the
+    # browser provider's end-session endpoint with
+    # post_logout_redirect_uri=https://app.hayai.ch/ . Authentik
+    # browser provider (slug hayai) must register BOTH exact URIs:
+    #   Strict + Authorization: https://app.hayai.ch/oauth2/callback
+    #   Strict + Post Logout:   https://app.hayai.ch/
+    # The separate provider Logout URI field is not this redirect.
+    # Keep Include claims in id_token ON so scope-mapping claims
+    # reach the forwarded access token. Browser mappings must NOT
+    # override aud (ID/access token aud stays browser client_id,
+    # which end-session accepts); only machine provider hayai-api
+    # mappings override aud to https://app.hayai.ch/api.
     logoutPath: /oauth2/logout
     # Request every operation scope; the IdP mappings must only
     # grant the ones the user's groups entitle (see header).

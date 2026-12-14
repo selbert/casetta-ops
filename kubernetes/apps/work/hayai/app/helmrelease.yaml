@@ -26,25 +26,44 @@ spec:
               # Tenancy enforce, direct (no real users yet). The app
               # trusts only gateway-asserted X-Hayai-* headers (see
               # securitypolicy.yaml); NetworkPolicy admits only
-              # envoy-external. Registry: operator tenant only for
-              # now -- Thomas's browser user must carry
-              # hayai_tenant_id=hayai-operator-prod and all four
-              # hayai-api-* groups in Authentik. Customer tenants
-              # (one per company/environment) are added here in the
-              # same reviewed change that provisions their Authentik
-              # groups/attributes/service accounts; machine tenants
-              # bind credential-ids instead of allow-any-credential.
-              # NOTE: the orca demo tenant hayai-demo was instructed
-              # in Authentik (2026-12-14) but is NOT registered
-              # here yet, so demo tokens fail closed in tenancy
-              # enforce until its tenant id, scopes and credential
-              # binding are added in a reviewed change.
+              # envoy-external. Registry: operator tenant plus the
+              # orca demo tenant (below). Thomas's browser user must
+              # carry hayai_tenant_id=hayai-operator-prod and all
+              # four hayai-api-* groups in Authentik. Customer
+              # tenants (one per company/environment) are added here
+              # in the same reviewed change that provisions their
+              # Authentik groups/attributes/service accounts;
+              # machine tenants bind credential-ids instead of
+              # allow-any-credential.
               APP_TENANCY_MODE: enforce
               APP_TENANCY_EXPECTED_AUDIENCE: https://app.hayai.ch/api
               APP_TENANCY_TRUSTED_ISSUERS: https://auth.hayai.ch/application/o/mmr/
-              APP_TENANCY_TENANT_IDS: hayai-operator-prod
+              APP_TENANCY_TENANT_IDS: hayai-operator-prod,hayai-demo
               APP_TENANCY_TENANT_HAYAI_OPERATOR_PROD_ALLOW_ANY_CREDENTIAL: "true"
               APP_TENANCY_TENANT_HAYAI_OPERATOR_PROD_SCOPES: detect,validate,parse,convert
+              # Demo tenant: browser-only orca demo user
+              # (hayai_tenant_id=hayai-demo, hayai-users login group,
+              # no admin). All four operation scopes so the demo
+              # shows the full workbench; entitlement still requires
+              # the matching hayai-api-* groups in Authentik and is
+              # enforced again at the gateway -- this registry entry
+              # is only the ceiling. allow-any-credential is the
+              # browser-tenant pattern (any entitled browser subject
+              # in the tenant; the individual sub is still asserted
+              # as credential id for audit/metering attribution).
+              # It must be replaced by explicit credential-ids
+              # before any machine service account is created in
+              # this tenant. Tighter quota than the defaults
+              # (120/min, 4 concurrent, 64 MiB/min): the demo
+              # account has no 2FA, so rate/concurrency/bytes are
+              # narrowed while payload/attachment caps stay at the
+              # global defaults so real sample documents still fit.
+              # bytes-per-minute must be >= the 32 MiB payload cap.
+              APP_TENANCY_TENANT_HAYAI_DEMO_ALLOW_ANY_CREDENTIAL: "true"
+              APP_TENANCY_TENANT_HAYAI_DEMO_SCOPES: detect,validate,parse,convert
+              APP_TENANCY_TENANT_HAYAI_DEMO_REQUESTS_PER_MINUTE: "30"
+              APP_TENANCY_TENANT_HAYAI_DEMO_MAX_CONCURRENT: "2"
+              APP_TENANCY_TENANT_HAYAI_DEMO_BYTES_PER_MINUTE: "33554432"
             probes:
               liveness: &probes
                 enabled: true

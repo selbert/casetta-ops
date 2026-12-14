@@ -18,13 +18,13 @@
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
-  name: mmr-api-jwt
+  name: hayai-api-jwt
 spec:
   targetRefs:
-    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: mmr-api}
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: hayai-api}
   jwt:
     providers:
-      - name: authentik-mmr
+      - name: authentik-hayai
         issuer: https://auth.devtom.ch/application/o/mmr/
         remoteJWKS:
           uri: https://auth.devtom.ch/application/o/mmr/jwks/
@@ -41,15 +41,15 @@ spec:
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
-  name: mmr-hayai-oidc
+  name: hayai-oidc
 spec:
   targetRefs:
-    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: mmr-hayai-external}
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: hayai-external}
   oidc:
     provider:
       issuer: https://auth.hayai.ch/application/o/mmr/
     clientID: 2vakDhzZH5h1qSv8Dz9jm841EGvIw40fxhgf7g80
-    clientSecret: {name: mmr-oidc-secret}
+    clientSecret: {name: hayai-oidc-secret}
     redirectURL: https://app.hayai.ch/oauth2/callback
     logoutPath: /oauth2/logout
     scopes: [openid, profile, email]

@@ -8,6 +8,6 @@ components:
 
 resources:
   - ./namespace.yaml
-  - ./mmr/ks.yaml
+  - ./hayai/ks.yaml
   - ./authentik/ks.yaml
   - ./hayai-metering/ks.yaml

@@ -3,15 +3,15 @@
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
-  name: mmr
+  name: hayai
 spec:
   chartRef:
     kind: OCIRepository
-    name: mmr
+    name: hayai
   interval: 1h
   values:
     controllers:
-      mmr:
+      hayai:
         strategy: RollingUpdate
         containers:
           app:
@@ -80,17 +80,17 @@ spec:
             port: *port
     # Routes (app.hayai.ch only; the old devtom hostname is gone,
     # no redirect):
-    # - hayai (HTTPRoute mmr-hayai-external) on envoy-external:
-    #   browser UI gated by the mmr-hayai-oidc SecurityPolicy (see
+    # - hayai (HTTPRoute hayai-external) on envoy-external:
+    #   browser UI gated by the hayai-oidc SecurityPolicy (see
     #   securitypolicy.yaml).
-    # - api (HTTPRoute mmr-api) on envoy-external: machine API,
+    # - api (HTTPRoute hayai-api) on envoy-external: machine API,
     #   distinguished by an Authorization header, gated by the
-    #   mmr-api-jwt SecurityPolicy.
+    #   hayai-api-jwt SecurityPolicy.
     # forceRename pins route names. NetworkPolicy restricts
     # in-cluster ingress to both Envoy data planes.
     route:
       hayai:
-        forceRename: mmr-hayai-external
+        forceRename: hayai-external
         annotations:
           # Intentionally public: classify as external in Gatus (same
           # pattern as authentik) so GatusEndpointExposed does not fire
@@ -122,12 +122,12 @@ spec:
                 port: *port
       # Machine API on app.hayai.ch, distinguished by an Authorization
       # header. Browser UI has no such header and stays on
-      # mmr-hayai-external (OIDC cookie). Bearer credential values are
+      # hayai-external (OIDC cookie). Bearer credential values are
       # issued by Authentik (client_credentials, or service-account app
-      # password exchanged for a JWT) and validated by the mmr-api-jwt
+      # password exchanged for a JWT) and validated by the hayai-api-jwt
       # SecurityPolicy.
       api:
-        forceRename: mmr-api
+        forceRename: hayai-api
         hostnames:
           # JWT issuer stays auth.devtom.ch for now (see
           # securitypolicy.yaml phase-2 note).

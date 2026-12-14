@@ -1,17 +1,17 @@
 ---
 # Close the in-cluster bypass: only the envoy-internal and envoy-external
-# data planes may reach mmr. Gateway OIDC is meaningless if any pod can call
-# mmr.work.svc.cluster.local:8080 directly.
+# data planes may reach hayai. Gateway OIDC is meaningless if any pod can call
+# hayai.work.svc.cluster.local:8080 directly.
 # VERIFY after rollout: kubelet probes (node-originated) still pass under
-# Cilium, and pod label app.kubernetes.io/name=mmr matches the live pod.
+# Cilium, and pod label app.kubernetes.io/name=hayai matches the live pod.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: mmr
+  name: hayai
 spec:
   podSelector:
     matchLabels:
-      app.kubernetes.io/name: mmr
+      app.kubernetes.io/name: hayai
   policyTypes: [Ingress]
   ingress:
     - from:

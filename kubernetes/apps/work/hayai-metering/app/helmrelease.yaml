@@ -12,28 +12,30 @@ spec:
   values:
     controllers:
       hayai-metering:
-        # Exactly one replica: metering state is still in-memory
-        # (UsageStore/LicenseStore/ApiKeyStore). Postgres below is
-        # provisioned + backed up now so persistence can land without
-        # an infra change, but until the app uses it a restart loses
-        # billing/licensing state. Do not scale up.
+        # Exactly one replica. Since 0.3.0 metering state is
+        # persisted in Postgres below (fail-closed default), so a
+        # restart no longer loses billing/licensing state, but the
+        # app is not yet validated for concurrent replicas.
+        # Do not scale up.
         replicas: 1
         strategy: Recreate
         containers:
           app:
             image:
               repository: ghcr.io/selbert/hayai-metering
-              # Native image, pinned to the release Thomas cuts
-              # (Release Please 0.2.0). Merge that release first,
-              # wait for native-v0.2.0 to publish, set the GHCR
-              # package public, then merge this. Never latest.
-              tag: native-v0.2.0
+              # Native image pinned to metering release 0.3.0
+              # (Postgres persistence + license chain). Verified
+              # publicly pullable from GHCR before this bump.
+              # Never latest. Rollback: native-v0.2.0.
+              tag: native-v0.3.0
             env:
               TZ: Europe/Zurich
               METERING_AUTHENTIK_MODE: disabled
               METERING_AUTHENTIK_BASE_URL: https://auth.hayai.ch
-              # Datasource placeholders for the persistence follow-up;
-              # ignored by the current in-memory build.
+              # Postgres persistence is the fail-closed default in
+              # 0.3.0: do NOT set METERING_PERSISTENCE_MODE=memory
+              # here (that is only for CI smoke without a database).
+              # Password comes from hayai-metering-secret.
               QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://hayai-metering-postgres.work.svc.cluster.local:5432/hayai_metering
               QUARKUS_DATASOURCE_USERNAME: hayai_metering
             envFrom:

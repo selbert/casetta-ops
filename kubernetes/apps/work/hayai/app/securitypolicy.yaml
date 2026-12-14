@@ -56,8 +56,13 @@
 #   access token and Envoy rejects it), so Authentik
 #   end-session rejects id_token_hint whose aud is the API
 #   audience instead of the client_id. Thomas approved the
-#   browser/machine provider split 2026-12-14; this change is
-#   step 1 (dual machine issuers), browser unchanged.
+#   browser/machine provider split 2026-12-14. Separate scope
+#   mappings with identical hayai:* scope names per provider:
+#   browser mappings return scope/tenant/hayai_scopes WITHOUT
+#   aud; machine mappings return the same plus aud=API. Authentik
+#   ScopeMapping.scope_name has no unique constraint and mappings
+#   are assigned per provider; never assign both variants to one
+#   provider. Browser JWT audiences transition API+client_id.
 # Merging fails closed for anything without the claims/scopes:
 # valid logins/tokens lacking them are denied at the gateway or
 # by Hayai tenancy enforce.
@@ -86,8 +91,11 @@ spec:
     # Request every operation scope; the IdP mappings must only
     # grant the ones the user's groups entitle (see header).
     scopes: [openid, profile, email, "hayai:detect", "hayai:validate", "hayai:parse", "hayai:convert"]
-    # RFC 8707 resource indicator: explicit Hayai API audience.
-    resources: ["https://app.hayai.ch/api"]
+    # No RFC 8707 resource: browser provider mappings must NOT
+    # override aud. Browser ID token and forwarded access token
+    # keep aud=<browser client_id>, so Authentik end-session
+    # accepts id_token_hint and logout works. Machine provider
+    # mappings alone override aud to the API audience below.
     forwardAccessToken: true
     denyRedirect:
       headers:
@@ -98,7 +106,10 @@ spec:
     providers:
       - name: hayai-idp
         issuer: https://auth.hayai.ch/application/o/mmr/
-        audiences: ["https://app.hayai.ch/api"]
+        # Transition: accept legacy API-aud browser tokens until
+        # browser mappings are swapped, then remove API audience
+        # here in step 2. Final browser audience is client_id.
+        audiences: ["2vakDhzZH5h1qSv8Dz9jm841EGvIw40fxhgf7g80", "https://app.hayai.ch/api"]
         remoteJWKS:
           uri: https://auth.hayai.ch/application/o/mmr/jwks/
         claimToHeaders:

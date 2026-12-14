@@ -37,6 +37,10 @@ spec:
               # allow-any-credential.
               APP_TENANCY_MODE: enforce
               APP_TENANCY_EXPECTED_AUDIENCE: https://app.hayai.ch/api
+              # Provider split: browser aud=client_id, machine
+              # aud=API. Requires Hayai plural-audiences support;
+              # do not merge/deploy before that image is pinned.
+              APP_TENANCY_EXPECTED_AUDIENCES: 2vakDhzZH5h1qSv8Dz9jm841EGvIw40fxhgf7g80,https://app.hayai.ch/api
               # Dual machine issuers during provider split step 1:
               # browser + legacy machine mmr, dedicated machine
               # hayai-api. Step 2 removes mmr machine trust only

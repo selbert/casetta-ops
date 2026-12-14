@@ -10,9 +10,9 @@ spec:
     name: gha-runner-scale-set
   interval: 1h
   values:
-    # Repository-scoped scale set: only selbert/mmr jobs can land here.
+    # Repository-scoped scale set: only selbert/hayai jobs can land here.
     # Workflows target it with `runs-on: casetta`.
-    githubConfigUrl: https://github.com/selbert/mmr
+    githubConfigUrl: https://github.com/selbert/hayai
     githubConfigSecret: arc-github-app
     runnerScaleSetName: casetta
     # Explicit controller SA: without it the chart discovers the controller

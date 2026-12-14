@@ -134,6 +134,17 @@ spec:
             port: 5432
     # No route: internal only (see networkpolicy.yaml).
     persistence:
+      # Writable /tmp for the Vert.x cache dir; the app container root
+      # filesystem stays read-only, so without this Quarkus fails to
+      # start in-cluster (FileSystemException: /tmp/vertx-cache:
+      # Read-only file system). Same pattern as mmr. Mounted only into
+      # the app container, not Postgres.
+      tmp:
+        type: emptyDir
+        advancedMounts:
+          hayai-metering:
+            app:
+              - path: /tmp
       data:
         # PVC created/restored + backed up by the volsync component
         # (APP=hayai-metering in ks.yaml), same pattern as authentik.

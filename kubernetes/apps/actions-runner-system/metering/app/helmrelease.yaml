@@ -31,7 +31,7 @@ spec:
     # start beats an idle pod) and concurrency capped at 2 so metering
     # cannot starve the hayai scale set on the same am6 nodes.
     minRunners: 0
-    maxRunners: 1
+    maxRunners: 2
     # Docker-in-Docker, explicit template instead of `containerMode: dind`:
     # hayai-metering CI builds images (buildx) and may run the Quarkus
     # native container

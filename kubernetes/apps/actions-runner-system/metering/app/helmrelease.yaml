@@ -107,8 +107,8 @@ spec:
               periodSeconds: 5
             resources:
               requests:
-                cpu: 500m
-                memory: 1Gi
+                cpu: 2500m
+                memory: 7Gi
                 ephemeral-storage: 10Gi
               limits:
                 # The Quarkus native (GraalVM) container build runs INSIDE
@@ -158,8 +158,8 @@ spec:
                 mountPath: /home/runner/maven-cache
             resources:
               requests:
-                cpu: 500m
-                memory: 1Gi
+                cpu: 1500m
+                memory: 3Gi
                 # Checkout, build outputs and tool downloads land in the
                 # runner's ephemeral storage (Maven cache is on the PVC).
                 ephemeral-storage: 5Gi

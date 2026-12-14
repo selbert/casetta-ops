@@ -81,6 +81,18 @@ spec:
       postgres:
         replicas: 1
         strategy: Recreate
+        pod:
+          securityContext:
+            # Official postgres image defaults to root (entrypoint
+            # drops to uid 999 via gosu), which conflicts with
+            # runAsNonRoot in defaultPodOptions. Run directly as the
+            # postgres user (999, matching VolSync PUID/PGID in
+            # ks.yaml); fsGroup makes the PVC group-writable for it.
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            fsGroup: 999
+            fsGroupChangePolicy: OnRootMismatch
         containers:
           postgres:
             image:
@@ -113,6 +125,9 @@ spec:
                   failureThreshold: 3
             securityContext:
               allowPrivilegeEscalation: false
+              runAsNonRoot: true
+              runAsUser: 999
+              runAsGroup: 999
               capabilities: {drop: ["ALL"]}
             resources:
               requests: {cpu: 50m, memory: 256Mi}

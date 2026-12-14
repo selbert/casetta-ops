@@ -23,8 +23,7 @@
 # (manual merge only, never automerge; see PR #1088 body for the
 # full evidence and remaining caveats):
 #   1. Groups hayai-api-detect/-validate/-parse/-convert exist;
-#      hayai-users (renamed from mmr-users) is login/application
-#      access only and grants no operation. Parent-admin removal
+#      hayai-users is login/application access only and grants no operation. Parent-admin removal
 #      from the hayai-api-* groups was instructed; explicit
 #      confirmation is still outstanding -- confirm before merge.
 #   2. Four scope mappings hayai:detect/-validate/-parse/-convert
@@ -38,12 +37,12 @@
 #      (operator: hayai-operator-prod) and hayai_scopes
 #      (space-separated bare scopes), derived from
 #      membership/attributes, never from client input.
-#   4. Provider (slug mmr, unchanged): confidential, authorization
-#      code + refresh + client credentials, RSA signing, no
-#      encryption, 15-minute access tokens, claims included in
-#      the ID token, the four hayai:* scopes selected.
-#   5. Real machine tokens verified: iss=
-#      https://auth.hayai.ch/application/o/mmr/, scalar aud=
+#   4. Browser provider/application slug hayai: confidential,
+#      authorization code + refresh, RSA signing, no encryption,
+#      15-minute access tokens, claims included in the ID token,
+#      the four hayai:* scopes selected. Machine provider slug
+#      hayai-api is separate and client-credentials only.
+#   5. Real tokens verified before the split: scalar aud=
 #      https://app.hayai.ch/api exactly, scope/hayai_scopes only
 #      entitled values, 900 s lifetime. Browser login + sample
 #      conversion verified working after the audience override.
@@ -104,27 +103,10 @@ spec:
     cookieNames: {suffix: hayai, accessToken: oidc-access-token, idToken: oidc-id-token}
   jwt:
     providers:
-      - name: hayai-idp
-        issuer: https://auth.hayai.ch/application/o/mmr/
-        # Transition: accept legacy API-aud browser tokens until
-        # browser mappings are swapped, then remove API audience
-        # here in step 2. Final browser audience is client_id.
-        audiences: ["2vakDhzZH5h1qSv8Dz9jm841EGvIw40fxhgf7g80", "https://app.hayai.ch/api"]
-        remoteJWKS:
-          uri: https://auth.hayai.ch/application/o/mmr/jwks/
-        claimToHeaders:
-          - {claim: hayai_tenant_id, header: X-Hayai-Tenant-Id}
-          - {claim: sub, header: X-Hayai-Credential-Id}
-          - {claim: sub, header: x-auth-subject}
-          - {claim: hayai_scopes, header: X-Hayai-Scopes}
-          - {claim: iss, header: X-Hayai-Issuer}
-          - {claim: aud, header: X-Hayai-Audience}
-      # Coordinated slug rename mmr -> hayai: same provider/client
-      # ID/secret, issuer/JWKS/end-session change with slug. OIDC
-      # above points at hayai; this JWT provider accepts new
-      # browser tokens, legacy provider above accepts pre-rename
-      # tokens until expiry/step 2. Merge immediately after slug
-      # rename + Flux reconcile to minimize login downtime.
+      # Browser JWT provider. Audiences transition while browser
+      # mappings are swapped: current mappings emit API audience;
+      # final browser mappings emit client_id. Remove API audience
+      # after mapping swap + Hayai plural-audiences image are live.
       - name: hayai-browser
         issuer: https://auth.hayai.ch/application/o/hayai/
         audiences: ["2vakDhzZH5h1qSv8Dz9jm841EGvIw40fxhgf7g80", "https://app.hayai.ch/api"]
@@ -157,130 +139,65 @@ spec:
           path: {type: PathPrefix, value: /api, invert: true}
         principal:
           jwt:
-            provider: hayai-idp
+            provider: hayai-browser
             claims:
-              - {name: iss, values: ["https://auth.hayai.ch/application/o/mmr/"]}
+              - {name: iss, values: ["https://auth.hayai.ch/application/o/hayai/"]}
       - name: allow-formats-detect
         action: Allow
         operation:
           methods: [GET]
           path: {type: Exact, value: /api/v1/documents/formats}
         principal:
-          jwt: {provider: hayai-idp, scopes: ["hayai:detect"]}
+          jwt: {provider: hayai-browser-browser, scopes: ["hayai:detect"]}
       - name: allow-formats-validate
         action: Allow
         operation:
           methods: [GET]
           path: {type: Exact, value: /api/v1/documents/formats}
         principal:
-          jwt: {provider: hayai-idp, scopes: ["hayai:validate"]}
+          jwt: {provider: hayai-browser-browser, scopes: ["hayai:validate"]}
       - name: allow-formats-parse
         action: Allow
         operation:
           methods: [GET]
           path: {type: Exact, value: /api/v1/documents/formats}
         principal:
-          jwt: {provider: hayai-idp, scopes: ["hayai:parse"]}
+          jwt: {provider: hayai-browser-browser, scopes: ["hayai:parse"]}
       - name: allow-formats-convert
         action: Allow
         operation:
           methods: [GET]
           path: {type: Exact, value: /api/v1/documents/formats}
         principal:
-          jwt: {provider: hayai-idp, scopes: ["hayai:convert"]}
+          jwt: {provider: hayai-browser-browser, scopes: ["hayai:convert"]}
       - name: allow-detect
         action: Allow
         operation:
           methods: [POST]
           path: {type: Exact, value: /api/v1/documents/detect}
         principal:
-          jwt: {provider: hayai-idp, scopes: ["hayai:detect"]}
+          jwt: {provider: hayai-browser-browser, scopes: ["hayai:detect"]}
       - name: allow-validate
         action: Allow
         operation:
           methods: [POST]
           path: {type: Exact, value: /api/v1/documents/validate}
         principal:
-          jwt: {provider: hayai-idp, scopes: ["hayai:validate"]}
+          jwt: {provider: hayai-browser-browser, scopes: ["hayai:validate"]}
       - name: allow-parse
         action: Allow
         operation:
           methods: [POST]
           path: {type: RegularExpression, value: "^/api/v1/documents/parse(/.*)?$"}
         principal:
-          jwt: {provider: hayai-idp, scopes: ["hayai:parse"]}
+          jwt: {provider: hayai-browser-browser, scopes: ["hayai:parse"]}
       - name: allow-convert
         action: Allow
         operation:
           methods: [POST]
           path: {type: RegularExpression, value: "^/api/v1/documents/convert(/.*)?$"}
         principal:
-          jwt: {provider: hayai-idp, scopes: ["hayai:convert"]}
-      - name: allow-ui-browser
-        action: Allow
-        operation:
-          path: {type: PathPrefix, value: /api, invert: true}
-        principal:
-          jwt:
-            provider: hayai-browser
-            claims:
-              - {name: iss, values: ["https://auth.hayai.ch/application/o/hayai/"]}
-      - name: allow-formats-detect-browser
-        action: Allow
-        operation:
-          methods: [GET]
-          path: {type: Exact, value: /api/v1/documents/formats}
-        principal:
-          jwt: {provider: hayai-browser, scopes: ["hayai:detect"]}
-      - name: allow-formats-validate-browser
-        action: Allow
-        operation:
-          methods: [GET]
-          path: {type: Exact, value: /api/v1/documents/formats}
-        principal:
-          jwt: {provider: hayai-browser, scopes: ["hayai:validate"]}
-      - name: allow-formats-parse-browser
-        action: Allow
-        operation:
-          methods: [GET]
-          path: {type: Exact, value: /api/v1/documents/formats}
-        principal:
-          jwt: {provider: hayai-browser, scopes: ["hayai:parse"]}
-      - name: allow-formats-convert-browser
-        action: Allow
-        operation:
-          methods: [GET]
-          path: {type: Exact, value: /api/v1/documents/formats}
-        principal:
-          jwt: {provider: hayai-browser, scopes: ["hayai:convert"]}
-      - name: allow-detect-browser
-        action: Allow
-        operation:
-          methods: [POST]
-          path: {type: Exact, value: /api/v1/documents/detect}
-        principal:
-          jwt: {provider: hayai-browser, scopes: ["hayai:detect"]}
-      - name: allow-validate-browser
-        action: Allow
-        operation:
-          methods: [POST]
-          path: {type: Exact, value: /api/v1/documents/validate}
-        principal:
-          jwt: {provider: hayai-browser, scopes: ["hayai:validate"]}
-      - name: allow-parse-browser
-        action: Allow
-        operation:
-          methods: [POST]
-          path: {type: RegularExpression, value: "^/api/v1/documents/parse(/.*)?$"}
-        principal:
-          jwt: {provider: hayai-browser, scopes: ["hayai:parse"]}
-      - name: allow-convert-browser
-        action: Allow
-        operation:
-          methods: [POST]
-          path: {type: RegularExpression, value: "^/api/v1/documents/convert(/.*)?$"}
-        principal:
-          jwt: {provider: hayai-browser, scopes: ["hayai:convert"]}
+          jwt: {provider: hayai-browser-browser, scopes: ["hayai:convert"]}
 ---
 # Machine API: per-tenant service account + app password exchanged
 # at https://auth.hayai.ch/application/o/token/ for a short Bearer
@@ -291,42 +208,25 @@ spec:
 # raw app password never reaches Hayai; sending it as Bearer is
 # rejected because it is not a JWT.
 #
-# PROVIDER SPLIT, STEP 1 OF 2 (Thomas approved 2026-12-14;
-# manual merge only, never automerge). Browser and machine
-# currently share provider slug mmr, which contaminates the
-# browser ID token with the API audience (see header) and breaks
-# Authentik end-session logout. This step adds the dedicated
-# machine provider as a SECOND trusted machine issuer while the
-# legacy mmr issuer keeps working, so existing test credentials
-# and metering provisioning keep functioning during migration:
-#   legacy:  https://auth.hayai.ch/application/o/mmr/ (pre-rename;
-#             after slug rename same provider issuer is hayai)
-#   machine: https://auth.hayai.ch/application/o/hayai-api/
-# Both must emit the identical contract: scalar aud=
+# PROVIDER SPLIT (Thomas approved 2026-12-14; manual merge only,
+# never automerge). Browser slug hayai and machine slug hayai
+# are separate providers/applications. Machine tokens must emit:
+# iss=https://auth.hayai.ch/application/o/hayai-api/, scalar aud=
 # https://app.hayai.ch/api, scalar hayai_tenant_id, scalar
-# hayai_scopes, group-derived hayai:* scopes only. Authorization
-# rules are duplicated per provider because Envoy principals name
-# exactly one JWT provider; defaultAction Deny is unchanged and
-# every rule still requires the operation scope.
+# hayai_scopes, group-derived hayai:* scopes only. Default Deny;
+# every rule requires the operation scope.
 #
-# Authentik prerequisites BEFORE merging (exact steps in PR body):
-# machine application/provider slug hayai-api, client_credentials
-# ONLY, confidential (secret operator-only), RSA signing, no
-# encryption, 15-minute access tokens, Include claims in id_token
-# ON (claims must reach the access token), scopes openid +
-# hayai:detect/-validate/-parse/-convert selected, same four
-# scope mappings + hayai-scope-authorization policy bound with
-# policy engine mode All, group binding hayai-users. Verify a real
-# detect token (aud/tenant/scopes/iss) and detect-only convert
-# refusal BEFORE merge; Envoy must be able to fetch the new JWKS.
+# Authentik prerequisites: machine application/provider slug
+# hayai-api, client_credentials ONLY, confidential (secret
+# operator-only), RSA signing, no encryption, 15-minute access
+# tokens, Include claims in id_token ON (claims must reach the
+# access token), scopes openid + hayai:detect/-validate/-parse/
+# -convert selected, machine scope mappings + the
+# hayai-scope-authorization policy bound with policy engine mode
+# All, group binding hayai-users. Browser mappings return the
+# same tenant/scopes claims without aud override; never assign
+# both mapping variants to one provider.
 #
-# Step 2 (separate reviewed change, after metering client-ID flip
-# and machine smoke on hayai-api): remove client_credentials from
-# browser provider mmr, remove legacy provider+rules below and
-# the mmr issuer from APP_TENANCY_TRUSTED_ISSUERS machine trust
-# (browser issuer stays mmr), re-test browser login/logout and
-# machine detect/convert. Rollback of this step: revert this PR;
-# legacy issuer alone remains fully functional.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
@@ -336,18 +236,6 @@ spec:
     - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: hayai-api}
   jwt:
     providers:
-      - name: hayai-mmr-legacy
-        issuer: https://auth.hayai.ch/application/o/mmr/
-        audiences: ["https://app.hayai.ch/api"]
-        remoteJWKS:
-          uri: https://auth.hayai.ch/application/o/mmr/jwks/
-        claimToHeaders:
-          - {claim: hayai_tenant_id, header: X-Hayai-Tenant-Id}
-          - {claim: sub, header: X-Hayai-Credential-Id}
-          - {claim: sub, header: x-auth-subject}
-          - {claim: hayai_scopes, header: X-Hayai-Scopes}
-          - {claim: iss, header: X-Hayai-Issuer}
-          - {claim: aud, header: X-Hayai-Audience}
       - name: hayai-api
         issuer: https://auth.hayai.ch/application/o/hayai-api/
         audiences: ["https://app.hayai.ch/api"]
@@ -363,112 +251,56 @@ spec:
   authorization:
     defaultAction: Deny
     rules:
-      - name: allow-formats-detect-legacy
-        action: Allow
-        operation:
-          methods: [GET]
-          path: {type: Exact, value: /api/v1/documents/formats}
-        principal:
-          jwt: {provider: hayai-mmr-legacy, scopes: ["hayai:detect"]}
-      - name: allow-formats-validate-legacy
-        action: Allow
-        operation:
-          methods: [GET]
-          path: {type: Exact, value: /api/v1/documents/formats}
-        principal:
-          jwt: {provider: hayai-mmr-legacy, scopes: ["hayai:validate"]}
-      - name: allow-formats-parse-legacy
-        action: Allow
-        operation:
-          methods: [GET]
-          path: {type: Exact, value: /api/v1/documents/formats}
-        principal:
-          jwt: {provider: hayai-mmr-legacy, scopes: ["hayai:parse"]}
-      - name: allow-formats-convert-legacy
-        action: Allow
-        operation:
-          methods: [GET]
-          path: {type: Exact, value: /api/v1/documents/formats}
-        principal:
-          jwt: {provider: hayai-mmr-legacy, scopes: ["hayai:convert"]}
-      - name: allow-detect-legacy
-        action: Allow
-        operation:
-          methods: [POST]
-          path: {type: Exact, value: /api/v1/documents/detect}
-        principal:
-          jwt: {provider: hayai-mmr-legacy, scopes: ["hayai:detect"]}
-      - name: allow-validate-legacy
-        action: Allow
-        operation:
-          methods: [POST]
-          path: {type: Exact, value: /api/v1/documents/validate}
-        principal:
-          jwt: {provider: hayai-mmr-legacy, scopes: ["hayai:validate"]}
-      - name: allow-parse-legacy
-        action: Allow
-        operation:
-          methods: [POST]
-          path: {type: RegularExpression, value: "^/api/v1/documents/parse(/.*)?$"}
-        principal:
-          jwt: {provider: hayai-mmr-legacy, scopes: ["hayai:parse"]}
-      - name: allow-convert-legacy
-        action: Allow
-        operation:
-          methods: [POST]
-          path: {type: RegularExpression, value: "^/api/v1/documents/convert(/.*)?$"}
-        principal:
-          jwt: {provider: hayai-mmr-legacy, scopes: ["hayai:convert"]}
-      - name: allow-formats-detect-api
+      - name: allow-formats-detect
         action: Allow
         operation:
           methods: [GET]
           path: {type: Exact, value: /api/v1/documents/formats}
         principal:
           jwt: {provider: hayai-api, scopes: ["hayai:detect"]}
-      - name: allow-formats-validate-api
+      - name: allow-formats-validate
         action: Allow
         operation:
           methods: [GET]
           path: {type: Exact, value: /api/v1/documents/formats}
         principal:
           jwt: {provider: hayai-api, scopes: ["hayai:validate"]}
-      - name: allow-formats-parse-api
+      - name: allow-formats-parse
         action: Allow
         operation:
           methods: [GET]
           path: {type: Exact, value: /api/v1/documents/formats}
         principal:
           jwt: {provider: hayai-api, scopes: ["hayai:parse"]}
-      - name: allow-formats-convert-api
+      - name: allow-formats-convert
         action: Allow
         operation:
           methods: [GET]
           path: {type: Exact, value: /api/v1/documents/formats}
         principal:
           jwt: {provider: hayai-api, scopes: ["hayai:convert"]}
-      - name: allow-detect-api
+      - name: allow-detect
         action: Allow
         operation:
           methods: [POST]
           path: {type: Exact, value: /api/v1/documents/detect}
         principal:
           jwt: {provider: hayai-api, scopes: ["hayai:detect"]}
-      - name: allow-validate-api
+      - name: allow-validate
         action: Allow
         operation:
           methods: [POST]
           path: {type: Exact, value: /api/v1/documents/validate}
         principal:
           jwt: {provider: hayai-api, scopes: ["hayai:validate"]}
-      - name: allow-parse-api
+      - name: allow-parse
         action: Allow
         operation:
           methods: [POST]
           path: {type: RegularExpression, value: "^/api/v1/documents/parse(/.*)?$"}
         principal:
           jwt: {provider: hayai-api, scopes: ["hayai:parse"]}
-      - name: allow-convert-api
+      - name: allow-convert
         action: Allow
         operation:
           methods: [POST]

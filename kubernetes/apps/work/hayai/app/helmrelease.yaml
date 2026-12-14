@@ -19,8 +19,8 @@ spec:
               repository: ghcr.io/selbert/hayai
               # Native image. Pin to native-vX.Y.Z for reproducible deploys;
               # Renovate can bump the pinned tag.
-              # Rollback: ghcr.io/selbert/hayai:native-v2.3.0.
-              tag: native-v3.0.0
+              # Rollback: ghcr.io/selbert/hayai:native-v3.0.0.
+              tag: native-v3.1.0
             env:
               TZ: Europe/Zurich
             probes:

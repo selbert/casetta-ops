@@ -19,8 +19,8 @@ spec:
               repository: ghcr.io/selbert/hayai
               # Native image. Pin to native-vX.Y.Z for reproducible deploys;
               # Renovate can bump the pinned tag.
-              # Rollback: ghcr.io/selbert/hayai:native-v3.0.0.
-              tag: native-v3.1.0
+              # Rollback: ghcr.io/selbert/hayai:native-v3.1.0.
+              tag: native-v3.2.0
             env:
               TZ: Europe/Zurich
               # Tenancy enforce, direct (no real users yet). The app
@@ -38,8 +38,8 @@ spec:
               APP_TENANCY_MODE: enforce
               APP_TENANCY_EXPECTED_AUDIENCE: https://app.hayai.ch/api
               # Provider split: browser aud=client_id, machine
-              # aud=API. Requires Hayai plural-audiences support;
-              # do not merge/deploy before that image is pinned.
+              # aud=API. Hayai 3.2.0 includes plural-audiences
+              # support (#245).
               APP_TENANCY_EXPECTED_AUDIENCES: 2vakDhzZH5h1qSv8Dz9jm841EGvIw40fxhgf7g80,https://app.hayai.ch/api
               # Provider split: browser issuer hayai, dedicated
               # machine issuer hayai-api. No other issuer is trusted.

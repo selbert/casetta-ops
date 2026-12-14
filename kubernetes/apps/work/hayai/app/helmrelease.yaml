@@ -37,7 +37,13 @@ spec:
               # allow-any-credential.
               APP_TENANCY_MODE: enforce
               APP_TENANCY_EXPECTED_AUDIENCE: https://app.hayai.ch/api
-              APP_TENANCY_TRUSTED_ISSUERS: https://auth.hayai.ch/application/o/mmr/
+              # Dual machine issuers during provider split step 1:
+              # browser + legacy machine mmr, dedicated machine
+              # hayai-api. Step 2 removes mmr machine trust only
+              # after browser/machine separation is verified;
+              # browser OIDC issuer remains mmr in
+              # securitypolicy.yaml. Audience unchanged.
+              APP_TENANCY_TRUSTED_ISSUERS: https://auth.hayai.ch/application/o/mmr/,https://auth.hayai.ch/application/o/hayai-api/
               APP_TENANCY_TENANT_IDS: hayai-operator-prod,hayai-demo
               APP_TENANCY_TENANT_HAYAI_OPERATOR_PROD_ALLOW_ANY_CREDENTIAL: "true"
               APP_TENANCY_TENANT_HAYAI_OPERATOR_PROD_SCOPES: detect,validate,parse,convert

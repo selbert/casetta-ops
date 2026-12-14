@@ -37,7 +37,13 @@ spec:
               # allow-any-credential.
               APP_TENANCY_MODE: enforce
               APP_TENANCY_EXPECTED_AUDIENCE: https://app.hayai.ch/api
-              APP_TENANCY_TRUSTED_ISSUERS: https://auth.hayai.ch/application/o/mmr/
+              # Provider split: browser aud=client_id, machine
+              # aud=API. Requires Hayai plural-audiences support;
+              # do not merge/deploy before that image is pinned.
+              APP_TENANCY_EXPECTED_AUDIENCES: 2vakDhzZH5h1qSv8Dz9jm841EGvIw40fxhgf7g80,https://app.hayai.ch/api
+              # Provider split: browser issuer hayai, dedicated
+              # machine issuer hayai-api. No other issuer is trusted.
+              APP_TENANCY_TRUSTED_ISSUERS: https://auth.hayai.ch/application/o/hayai/,https://auth.hayai.ch/application/o/hayai-api/
               APP_TENANCY_TENANT_IDS: hayai-operator-prod,hayai-demo
               APP_TENANCY_TENANT_HAYAI_OPERATOR_PROD_ALLOW_ANY_CREDENTIAL: "true"
               APP_TENANCY_TENANT_HAYAI_OPERATOR_PROD_SCOPES: detect,validate,parse,convert

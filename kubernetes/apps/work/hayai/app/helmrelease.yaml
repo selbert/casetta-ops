@@ -34,6 +34,11 @@ spec:
               # same reviewed change that provisions their Authentik
               # groups/attributes/service accounts; machine tenants
               # bind credential-ids instead of allow-any-credential.
+              # NOTE: the orca demo tenant hayai-demo was instructed
+              # in Authentik (2026-12-14) but is NOT registered
+              # here yet, so demo tokens fail closed in tenancy
+              # enforce until its tenant id, scopes and credential
+              # binding are added in a reviewed change.
               APP_TENANCY_MODE: enforce
               APP_TENANCY_EXPECTED_AUDIENCE: https://app.hayai.ch/api
               APP_TENANCY_TRUSTED_ISSUERS: https://auth.hayai.ch/application/o/mmr/

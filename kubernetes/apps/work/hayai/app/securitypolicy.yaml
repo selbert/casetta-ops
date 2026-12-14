@@ -19,26 +19,42 @@
 # service-account clients using client_credentials. Hayai itself and
 # the X-Hayai-* contract do not change.
 #
-# DO NOT MERGE until the Authentik prerequisites are done and real
-# tokens verified (manual merge only, never automerge):
+# Authentik prerequisites verified by Thomas 2026-12-14 evening
+# (manual merge only, never automerge; see PR #1088 body for the
+# full evidence and remaining caveats):
 #   1. Groups hayai-api-detect/-validate/-parse/-convert exist;
-#      mmr-users is login access only and grants no operation.
-#   2. Scope mappings hayai:detect/-validate/-parse/-convert include
-#      the scope ONLY on matching hayai-api-* group membership
-#      (requested scope alone grants nothing; negative test:
-#      detect-only account requesting hayai:convert gets no convert).
-#   3. Property/scope mappings emit scalar hayai_tenant_id and
-#      hayai_scopes derived from membership/attributes, never from
-#      client input.
-#   4. Provider (slug mmr, unchanged): RS256, client_credentials
-#      grant, token validity <= 1h, claims in access token.
-#   5. Real browser access token AND machine app-password-exchange
-#      token both verified: iss=https://auth.hayai.ch/application/o/mmr/,
-#      aud=https://app.hayai.ch/api exactly (scalar), sub present,
-#      scope contains only entitled hayai:* scopes, hayai_tenant_id
-#      and hayai_scopes present as scalars.
-# Merging before that fails closed: valid logins/tokens without the
-# claims are denied at the gateway or by Hayai tenancy enforce.
+#      hayai-users (renamed from mmr-users) is login/application
+#      access only and grants no operation. Parent-admin removal
+#      from the hayai-api-* groups was instructed; explicit
+#      confirmation is still outstanding -- confirm before merge.
+#   2. Four scope mappings hayai:detect/-validate/-parse/-convert
+#      plus the hayai-scope-authorization policy, bound to the
+#      application with policy engine mode All: a scope is granted
+#      ONLY on matching hayai-api-* group membership (requested
+#      scope alone grants nothing; negative test verified:
+#      detect-only account requesting hayai:convert was refused
+#      with invalid_grant).
+#   3. Scalar claims verified in real tokens: hayai_tenant_id
+#      (operator: hayai-operator-prod) and hayai_scopes
+#      (space-separated bare scopes), derived from
+#      membership/attributes, never from client input.
+#   4. Provider (slug mmr, unchanged): confidential, authorization
+#      code + refresh + client credentials, RSA signing, no
+#      encryption, 15-minute access tokens, claims included in
+#      the ID token, the four hayai:* scopes selected.
+#   5. Real machine tokens verified: iss=
+#      https://auth.hayai.ch/application/o/mmr/, scalar aud=
+#      https://app.hayai.ch/api exactly, scope/hayai_scopes only
+#      entitled values, 900 s lifetime. Browser login + sample
+#      conversion verified working after the audience override.
+#   Caveat: the client secret was included in the exchange after
+#   a wrong client ID; whether it is required with the correct
+#   client ID was not isolated, so the shared-secret risk (one
+#   confidential client for browser + all machine tenants)
+#   remains open -- see PR body.
+# Merging fails closed for anything without the claims/scopes:
+# valid logins/tokens lacking them are denied at the gateway or
+# by Hayai tenancy enforce.
 #
 # Browser route: OIDC session cookie, Envoy forwards the access
 # token as Authorization, the JWT block validates it (issuer,

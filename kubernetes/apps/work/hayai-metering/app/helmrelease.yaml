@@ -1,0 +1,144 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: hayai-metering
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: hayai-metering
+  interval: 1h
+  values:
+    controllers:
+      hayai-metering:
+        # Exactly one replica: metering state is still in-memory
+        # (UsageStore/LicenseStore/ApiKeyStore). Postgres below is
+        # provisioned + backed up now so persistence can land without
+        # an infra change, but until the app uses it a restart loses
+        # billing/licensing state. Do not scale up.
+        replicas: 1
+        strategy: Recreate
+        containers:
+          app:
+            image:
+              repository: ghcr.io/selbert/hayai-metering
+              # Native image, pinned to the release Thomas cuts
+              # (Release Please 0.2.0). Merge that release first,
+              # wait for native-v0.2.0 to publish, set the GHCR
+              # package public, then merge this. Never latest.
+              tag: native-v0.2.0
+            env:
+              TZ: Europe/Zurich
+              METERING_AUTHENTIK_MODE: disabled
+              METERING_AUTHENTIK_BASE_URL: https://auth.hayai.ch
+              # Datasource placeholders for the persistence follow-up;
+              # ignored by the current in-memory build.
+              QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://hayai-metering-postgres.work.svc.cluster.local:5432/hayai_metering
+              QUARKUS_DATASOURCE_USERNAME: hayai_metering
+            envFrom:
+              - secretRef:
+                  name: hayai-metering-secret
+            probes:
+              liveness: &probes
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /q/health/live
+                    port: &port 8080
+                  initialDelaySeconds: 5
+                  periodSeconds: 10
+                  timeoutSeconds: 2
+                  failureThreshold: 3
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /q/health/ready
+                    port: *port
+                  initialDelaySeconds: 5
+                  periodSeconds: 10
+                  timeoutSeconds: 2
+                  failureThreshold: 3
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /q/health
+                    port: *port
+                  periodSeconds: 5
+                  failureThreshold: 12
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: {drop: ["ALL"]}
+            resources:
+              requests: {cpu: 50m, memory: 128Mi}
+              limits: {memory: 512Mi}
+      postgres:
+        replicas: 1
+        strategy: Recreate
+        containers:
+          postgres:
+            image:
+              repository: docker.io/library/postgres
+              tag: 17.6
+            env:
+              TZ: Europe/Zurich
+              POSTGRES_DB: hayai_metering
+              POSTGRES_USER: hayai_metering
+              PGDATA: /var/lib/postgresql/data/pgdata
+            envFrom:
+              - secretRef:
+                  name: hayai-metering-secret
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command: ["pg_isready", "-U", "hayai_metering"]
+                  periodSeconds: 10
+                  failureThreshold: 3
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command: ["pg_isready", "-U", "hayai_metering"]
+                  periodSeconds: 5
+                  failureThreshold: 3
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities: {drop: ["ALL"]}
+            resources:
+              requests: {cpu: 50m, memory: 256Mi}
+              limits: {memory: 512Mi}
+    defaultPodOptions:
+      securityContext:
+        runAsNonRoot: true
+        fsGroupChangePolicy: OnRootMismatch
+    service:
+      app:
+        controller: hayai-metering
+        ports:
+          http:
+            port: *port
+      postgres:
+        controller: postgres
+        ports:
+          postgres:
+            port: 5432
+    # No route: internal only (see networkpolicy.yaml).
+    persistence:
+      data:
+        # PVC created/restored + backed up by the volsync component
+        # (APP=hayai-metering in ks.yaml), same pattern as authentik.
+        existingClaim: hayai-metering
+        advancedMounts:
+          postgres:
+            postgres:
+              - path: /var/lib/postgresql/data

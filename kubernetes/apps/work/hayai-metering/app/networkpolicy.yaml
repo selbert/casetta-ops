@@ -1,0 +1,21 @@
+# Internal only: no HTTPRoute/ingress is defined for metering.
+# Only pods in the work namespace (Hayai app, Authentik) may reach the
+# metering API; Postgres accepts only the metering pod. Admin and
+# API-key endpoints must never be internet-facing.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: hayai-metering
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: hayai-metering
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: work
+      ports:
+        - {protocol: TCP, port: 8080}
+        - {protocol: TCP, port: 5432}

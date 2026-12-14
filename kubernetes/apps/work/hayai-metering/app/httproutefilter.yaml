@@ -1,0 +1,34 @@
+---
+# Gateway assertion injection: sets X-Hayai-Gateway-Assertion
+# from a Kubernetes Secret so the shared secret never appears in
+# git (a plain RequestHeaderModifier value would). overwrite:
+# true replaces any client-supplied copy. Distinct secret per
+# surface; metering checks each against its own env var
+# (METERING_OPERATOR_GATEWAY_ASSERTION_SECRET /
+# METERING_PORTAL_GATEWAY_ASSERTION_SECRET, same 1Password
+# fields, see externalsecret-oidc.yaml). Defence in depth on top
+# of the NetworkPolicy: a workload that can reach metering
+# directly still cannot forge a browser identity without it.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: hayai-metering-operator-assertion
+spec:
+  credentialInjection:
+    header: X-Hayai-Gateway-Assertion
+    overwrite: true
+    credential:
+      valueRef:
+        name: hayai-metering-operator-assertion-secret
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: hayai-portal-assertion
+spec:
+  credentialInjection:
+    header: X-Hayai-Gateway-Assertion
+    overwrite: true
+    credential:
+      valueRef:
+        name: hayai-portal-assertion-secret

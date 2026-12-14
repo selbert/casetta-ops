@@ -89,6 +89,36 @@ spec:
                   http2Origin: true
                   originServerName: external.${SECRET_DOMAIN}
                 service: https://envoy-external.{{ .Release.Namespace }}.svc.cluster.local:443
+              # Metering surfaces (Thomas's hostname decision
+              # 2026-12-14, see work/hayai-metering/EXPOSURE.md):
+              # admin.hayai.ch = operator UI only, portal.hayai.ch
+              # = customer portal only (both OIDC-gated at Envoy),
+              # metering.hayai.ch = machine API only (three exact
+              # signature-authenticated POST paths, no UI, no
+              # admin API). Explicit hostnames, no wildcard; path
+              # isolation is Envoy's job, the tunnel only forwards
+              # the hostname. DNS: admin/portal/metering CNAMEs ->
+              # external.devtom.ch created manually in Cloudflare
+              # (proxied), same as app/auth; external-dns does NOT
+              # manage hayai.ch. TLS: Cloudflare edge terminates
+              # public TLS for the zone, the tunnel carries it to
+              # Envoy, originServerName validates the existing
+              # *.${SECRET_DOMAIN} Envoy certificate as above.
+              - hostname: "admin.hayai.ch"
+                originRequest:
+                  http2Origin: true
+                  originServerName: external.${SECRET_DOMAIN}
+                service: https://envoy-external.{{ .Release.Namespace }}.svc.cluster.local:443
+              - hostname: "portal.hayai.ch"
+                originRequest:
+                  http2Origin: true
+                  originServerName: external.${SECRET_DOMAIN}
+                service: https://envoy-external.{{ .Release.Namespace }}.svc.cluster.local:443
+              - hostname: "metering.hayai.ch"
+                originRequest:
+                  http2Origin: true
+                  originServerName: external.${SECRET_DOMAIN}
+                service: https://envoy-external.{{ .Release.Namespace }}.svc.cluster.local:443
               - hostname: "*.${SECRET_DOMAIN}"
                 originRequest:
                   http2Origin: true

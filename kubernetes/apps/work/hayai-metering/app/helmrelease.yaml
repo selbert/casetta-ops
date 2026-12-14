@@ -44,6 +44,21 @@ spec:
               # Password comes from hayai-metering-secret.
               QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://hayai-metering-postgres.work.svc.cluster.local:5432/hayai_metering
               QUARKUS_DATASOURCE_USERNAME: hayai_metering
+              # Operator UI / customer portal identity contract
+              # (metering docs/OPERATOR-UI.md, docs/CUSTOMER-PORTAL.md).
+              # Group names are explicit so a rename in Authentik
+              # cannot silently change who metering admits. The
+              # gateway assertion + CSRF secrets arrive via
+              # hayai-metering-secret (1Password item hayai-metering,
+              # fields METERING_OPERATOR_GATEWAY_ASSERTION_SECRET,
+              # METERING_OPERATOR_CSRF_SECRET,
+              # METERING_PORTAL_GATEWAY_ASSERTION_SECRET,
+              # METERING_PORTAL_CSRF_SECRET -- four distinct values,
+              # no fallback to the admin token or to each other).
+              # Never put those values in git.
+              METERING_OPERATOR_ADMIN_GROUP: hayai-metering-admins
+              METERING_PORTAL_ADMIN_GROUP: hayai-customer-admins
+              METERING_PORTAL_VIEWER_GROUP: hayai-customer-viewers
             envFrom:
               - secretRef:
                   name: hayai-metering-secret
@@ -155,7 +170,238 @@ spec:
         ports:
           postgres:
             port: 5432
-    # No route: internal only (see networkpolicy.yaml).
+    # Three hostnames, one surface each (Thomas's decision
+    # 2026-12-14; runbook ../EXPOSURE.md):
+    # - admin.hayai.ch: operator UI only, OIDC SecurityPolicy.
+    # - portal.hayai.ch: customer portal only, OIDC
+    #   SecurityPolicy.
+    # - metering.hayai.ch: machine API only (customer-hosted
+    #   Hayai reporters), NO UI, NO admin API, NO OIDC. Auth is
+    #   the per-instance Ed25519 signature inside every
+    #   event/heartbeat/revalidation body, verified by metering;
+    #   there is no shared secret and the admin token is never
+    #   accepted here (stripped below like every identity
+    #   header). Only the three exact POST paths metering
+    #   implements are routed (usage/boundary
+    #   UsageEventsResource, licensing/boundary
+    #   LicensesResource in hayai-metering).
+    # No other path is routed on any of the three hostnames:
+    # /api/v1/admin/*, /q/* and the other surfaces' paths get a
+    # gateway 404 everywhere; the admin JSON API stays
+    # internal-only (work namespace, X-Admin-Token).
+    # Identity headers asserted by the gateway (claimToHeaders)
+    # are deliberately NOT removed by the route filters below:
+    # route header removal runs after the JWT filter and would
+    # delete the gateway's own values. Client-supplied copies are
+    # overwritten by claimToHeaders / credential injection
+    # (overwrite: true); verify with the spoofing smoke test in
+    # ../EXPOSURE.md before merging. Everything not asserted on a
+    # surface is stripped here.
+    route:
+      operator:
+        forceRename: hayai-metering-operator
+        annotations:
+          # Intentionally public: classify as external in Gatus
+          # (same pattern as hayai/authentik) so
+          # GatusEndpointExposed does not fire. Unauthenticated
+          # probe is redirected to the Authentik login.
+          gatus.home-operations.com/endpoint: |-
+            group: external
+            client:
+              dns-resolver: tcp://1.1.1.1:53
+        hostnames:
+          - "admin.hayai.ch"
+        parentRefs:
+          - name: envoy-external
+            namespace: network
+        rules:
+          # Gateway OIDC callback/logout; handled by the Envoy
+          # OAuth2 filter, never by metering. Identity headers are
+          # stripped so nothing client-supplied can ride along.
+          - name: oauth2
+            matches:
+              - path:
+                  type: PathPrefix
+                  value: /oauth2
+            filters: &strip-all-identity
+              - type: RequestHeaderModifier
+                requestHeaderModifier:
+                  remove:
+                    - X-Hayai-Operator-Id
+                    - X-Hayai-Operator-Email
+                    - X-Hayai-Operator-Groups
+                    - X-Hayai-Customer-Id
+                    - X-Hayai-Customer-Email
+                    - X-Hayai-Customer-Tenant-Id
+                    - X-Hayai-Customer-Groups
+                    - X-Hayai-Gateway-Assertion
+                    - X-Admin-Token
+                    - Authorization
+            backendRefs:
+              - identifier: app
+                port: *port
+          - name: operator
+            matches:
+              - path:
+                  type: Exact
+                  value: /
+              - path:
+                  type: PathPrefix
+                  value: /customers
+            filters:
+              - type: RequestHeaderModifier
+                requestHeaderModifier:
+                  remove:
+                    - X-Hayai-Customer-Id
+                    - X-Hayai-Customer-Email
+                    - X-Hayai-Customer-Tenant-Id
+                    - X-Hayai-Customer-Groups
+                    - X-Admin-Token
+                    - Authorization
+              # Sets X-Hayai-Gateway-Assertion from a Secret
+              # (overwrite: true), see httproutefilter.yaml.
+              - type: ExtensionRef
+                extensionRef:
+                  group: gateway.envoyproxy.io
+                  kind: HTTPRouteFilter
+                  name: hayai-metering-operator-assertion
+            backendRefs:
+              - identifier: app
+                port: *port
+      portal:
+        forceRename: hayai-portal
+        annotations:
+          # Intentionally public, external in Gatus (see operator
+          # route). Root is not a portal page, so probe /portal.
+          gatus.home-operations.com/endpoint: |-
+            group: external
+            path: /portal
+            client:
+              dns-resolver: tcp://1.1.1.1:53
+        hostnames:
+          - "portal.hayai.ch"
+        parentRefs:
+          - name: envoy-external
+            namespace: network
+        rules:
+          - name: oauth2
+            matches:
+              - path:
+                  type: PathPrefix
+                  value: /oauth2
+            filters: *strip-all-identity
+            backendRefs:
+              - identifier: app
+                port: *port
+          - name: root-redirect
+            matches:
+              - path:
+                  type: Exact
+                  value: /
+            filters:
+              - type: RequestRedirect
+                requestRedirect:
+                  path:
+                    type: ReplaceFullPath
+                    replaceFullPath: /portal
+                  statusCode: 302
+          - name: portal
+            matches:
+              - path:
+                  type: PathPrefix
+                  value: /portal
+            filters:
+              - type: RequestHeaderModifier
+                requestHeaderModifier:
+                  remove:
+                    - X-Hayai-Operator-Id
+                    - X-Hayai-Operator-Email
+                    - X-Hayai-Operator-Groups
+                    - X-Admin-Token
+                    - Authorization
+              - type: ExtensionRef
+                extensionRef:
+                  group: gateway.envoyproxy.io
+                  kind: HTTPRouteFilter
+                  name: hayai-portal-assertion
+            backendRefs:
+              - identifier: app
+                port: *port
+      machine:
+        forceRename: hayai-metering-machine
+        annotations:
+          # Intentionally public, external in Gatus (see operator
+          # route). There is no safe unauthenticated GET on this
+          # hostname by design (machine paths are POST-only and
+          # signature-authenticated), so probe / and expect the
+          # gateway 404: that proves DNS + tunnel + Envoy host
+          # routing, not backend health. Backend/machine health
+          # is metering's silent-instance alerting plus the pod
+          # probes; do not add a health path here (/q/* must
+          # never be routed).
+          gatus.home-operations.com/endpoint: |-
+            group: external
+            conditions: ["[STATUS] == 404"]
+            client:
+              dns-resolver: tcp://1.1.1.1:53
+        hostnames:
+          - "metering.hayai.ch"
+        parentRefs:
+          - name: envoy-external
+            namespace: network
+        rules:
+          # Exact paths + POST only, mirroring metering's
+          # resources one-to-one. Anything else on this hostname
+          # (GET on these paths, /, /customers, /portal,
+          # /oauth2*, /api/v1/admin/*, /q/*) has no match and
+          # gets a gateway 404. No SecurityPolicy targets this
+          # route: OIDC/JWT would be wrong for headless reporters
+          # and metering verifies the per-instance Ed25519
+          # signature in the body fail-closed (unknown instance,
+          # bad signature, revoked/disabled license all refuse;
+          # a stolen license token alone cannot revalidate).
+          # Rate limit + body limit + timeout:
+          # backendtrafficpolicy.yaml (hayai-metering-machine).
+          - name: machine
+            matches:
+              - path:
+                  type: Exact
+                  value: /api/v1/usage-events:batch
+                method: POST
+              - path:
+                  type: Exact
+                  value: /api/v1/heartbeats
+                method: POST
+              - path:
+                  type: Exact
+                  value: /api/v1/licenses/revalidate
+                method: POST
+            filters:
+              # Strip every spoofable identity/admin header: none
+              # of them mean anything on the machine surface, and
+              # metering must never see a client-supplied copy.
+              # Cookie too: machine clients have no session, and
+              # an OIDC cookie from another hayai.ch surface must
+              # not ride along. Authorization is stripped because
+              # reporter auth is the body signature, not a Bearer
+              # token.
+              - type: RequestHeaderModifier
+                requestHeaderModifier:
+                  remove:
+                    - X-Hayai-Operator-Id
+                    - X-Hayai-Operator-Email
+                    - X-Hayai-Operator-Groups
+                    - X-Hayai-Customer-Id
+                    - X-Hayai-Customer-Email
+                    - X-Hayai-Customer-Tenant-Id
+                    - X-Hayai-Customer-Groups
+                    - X-Hayai-Gateway-Assertion
+                    - X-Admin-Token
+                    - Authorization
+                    - Cookie
+            backendRefs:
+              - identifier: app
+                port: *port
     persistence:
       # Writable /tmp for the Vert.x cache dir; the app container root
       # filesystem stays read-only, so without this Quarkus fails to

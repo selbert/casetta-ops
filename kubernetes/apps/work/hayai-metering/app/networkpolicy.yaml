@@ -1,7 +1,30 @@
-# Internal only: no HTTPRoute/ingress is defined for metering.
-# Only pods in the work namespace (Hayai app, Authentik) may reach the
-# metering API; Postgres accepts only the metering pod. Admin and
-# API-key endpoints must never be internet-facing.
+---
+# Metering ingress, fail-closed:
+# - envoy-external only, port 8080: the three public surfaces
+#   (admin.hayai.ch operator UI, portal.hayai.ch customer
+#   portal, metering.hayai.ch machine API). Browser identity
+#   headers are only trustworthy because this data plane (plus
+#   the gateway assertion secret) is the sole external path in;
+#   envoy-internal is deliberately NOT admitted, so there is no
+#   LAN bypass around OIDC. The machine surface needs no extra
+#   rule: same data plane, and its auth is the per-instance
+#   signature in the body, not network position.
+# - work namespace, port 8080: internal traffic that must stay
+#   internal (SaaS Hayai usage/license calls, admin JSON API
+#   automation with X-Admin-Token). A work pod still cannot
+#   forge a browser identity: it does not hold the gateway
+#   assertion secrets, and metering fails closed without them.
+# - metering pods themselves, port 5432: app -> Postgres only.
+#   (Previously the whole work namespace could reach 5432.)
+# The admin JSON API (/api/v1/admin/*) has no HTTPRoute on any
+# hostname and must never become internet-facing; routed paths
+# are only /, /customers*, /portal*, /oauth2* (browser hosts)
+# and the three exact machine POSTs (metering host), see
+# helmrelease.yaml.
+# VERIFY after rollout: kubelet probes (node-originated) still
+# pass under Cilium, and pod label
+# app.kubernetes.io/name=hayai-metering matches the live app and
+# Postgres pods (same selector as before this change).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -15,7 +38,25 @@ spec:
     - from:
         - namespaceSelector:
             matchLabels:
+              kubernetes.io/metadata.name: network
+          podSelector:
+            matchLabels:
+              gateway.envoyproxy.io/owning-gateway-namespace: network
+            matchExpressions:
+              - key: gateway.envoyproxy.io/owning-gateway-name
+                operator: In
+                values: [envoy-external]
+      ports:
+        - {protocol: TCP, port: 8080}
+    - from:
+        - namespaceSelector:
+            matchLabels:
               kubernetes.io/metadata.name: work
       ports:
         - {protocol: TCP, port: 8080}
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: hayai-metering
+      ports:
         - {protocol: TCP, port: 5432}

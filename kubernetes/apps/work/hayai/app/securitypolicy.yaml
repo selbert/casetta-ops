@@ -117,8 +117,11 @@ spec:
           - {claim: sub, header: X-Hayai-Credential-Id}
           - {claim: sub, header: x-auth-subject}
           - {claim: hayai_scopes, header: X-Hayai-Scopes}
-          - {claim: iss, header: X-Hayai-Issuer}
-          - {claim: aud, header: X-Hayai-Audience}
+          # No iss/aud claimToHeaders: this provider's issuer and
+          # audiences above are the validation; Hayai (with
+          # selbert/hayai#249) needs no issuer/audience knowledge.
+          # Client-supplied X-Hayai-Issuer/-Audience are stripped
+          # on the routes in helmrelease.yaml.
   # Cookie-authenticated mutating requests must be same-origin.
   csrf: {}
   authorization:
@@ -246,8 +249,11 @@ spec:
           - {claim: sub, header: X-Hayai-Credential-Id}
           - {claim: sub, header: x-auth-subject}
           - {claim: hayai_scopes, header: X-Hayai-Scopes}
-          - {claim: iss, header: X-Hayai-Issuer}
-          - {claim: aud, header: X-Hayai-Audience}
+          # No iss/aud claimToHeaders: this provider's issuer and
+          # audiences above are the validation; Hayai (with
+          # selbert/hayai#249) needs no issuer/audience knowledge.
+          # Client-supplied X-Hayai-Issuer/-Audience are stripped
+          # on the routes in helmrelease.yaml.
   authorization:
     defaultAction: Deny
     rules:

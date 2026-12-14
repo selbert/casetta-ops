@@ -12,29 +12,35 @@ spec:
   values:
     controllers:
       hayai-metering:
-        # Exactly one replica. Since 0.3.0 metering state is
-        # persisted in Postgres below (fail-closed default), so a
-        # restart no longer loses billing/licensing state, but the
-        # app is not yet validated for concurrent replicas.
-        # Do not scale up.
+        # Exactly one replica. Metering state is persisted in
+        # Postgres below (fail-closed default), so a restart no
+        # longer loses billing/licensing state, but the app is not
+        # yet validated for concurrent replicas. Do not scale up.
         replicas: 1
         strategy: Recreate
         containers:
           app:
             image:
               repository: ghcr.io/selbert/hayai-metering
-              # Native image pinned to metering release 0.3.0
-              # (Postgres persistence + license chain). Verified
-              # publicly pullable from GHCR before this bump.
-              # Never latest. Rollback: native-v0.2.0.
-              tag: native-v0.3.0
+              # Native image pinned to metering release 0.3.1.
+              # Fixes 0.3.0: admin license routes shadowed (404)
+              # and programmatic Flyway finding no migrations in
+              # the native image (empty schema); 0.3.1 uses Quarkus
+              # Flyway migrate-at-start. Verified publicly pullable
+              # from GHCR before this bump (digest
+              # sha256:2ca2ca3d80969e5ad0e21c15b1dd970a8bb2707299bcb207907afeeaeefa51c7).
+              # Never latest. Rollback: native-v0.3.0 (reintroduces
+              # both bugs; emergency only).
+              tag: native-v0.3.1
             env:
               TZ: Europe/Zurich
               METERING_AUTHENTIK_MODE: disabled
               METERING_AUTHENTIK_BASE_URL: https://auth.hayai.ch
-              # Postgres persistence is the fail-closed default in
-              # 0.3.0: do NOT set METERING_PERSISTENCE_MODE=memory
-              # here (that is only for CI smoke without a database).
+              # Postgres persistence + Quarkus Flyway
+              # migrate-at-start are the fail-closed defaults:
+              # do NOT set METERING_PERSISTENCE_MODE or
+              # QUARKUS_FLYWAY_MIGRATE_AT_START here (memory mode
+              # is only for CI smoke without a database).
               # Password comes from hayai-metering-secret.
               QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://hayai-metering-postgres.work.svc.cluster.local:5432/hayai_metering
               QUARKUS_DATASOURCE_USERNAME: hayai_metering

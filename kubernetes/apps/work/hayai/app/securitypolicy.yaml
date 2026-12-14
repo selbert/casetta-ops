@@ -107,10 +107,15 @@ spec:
   authorization:
     defaultAction: Deny
     rules:
+      # OAuth callback/logout must be reachable before a session/JWT
+      # exists. Envoy Gateway requires every authorization rule to
+      # carry a principal or a CEL expression; scope this CEL to the
+      # OAuth flow paths only, matching the operation path below.
       - name: allow-oauth-flow
         action: Allow
         operation:
           path: {type: PathPrefix, value: /oauth2/}
+        cel: "request.path.startsWith('/oauth2/')"
       - name: allow-ui
         action: Allow
         operation:

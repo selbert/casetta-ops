@@ -148,56 +148,56 @@ spec:
           methods: [GET]
           path: {type: Exact, value: /api/v1/documents/formats}
         principal:
-          jwt: {provider: hayai-browser-browser, scopes: ["hayai:detect"]}
+          jwt: {provider: hayai-browser, scopes: ["hayai:detect"]}
       - name: allow-formats-validate
         action: Allow
         operation:
           methods: [GET]
           path: {type: Exact, value: /api/v1/documents/formats}
         principal:
-          jwt: {provider: hayai-browser-browser, scopes: ["hayai:validate"]}
+          jwt: {provider: hayai-browser, scopes: ["hayai:validate"]}
       - name: allow-formats-parse
         action: Allow
         operation:
           methods: [GET]
           path: {type: Exact, value: /api/v1/documents/formats}
         principal:
-          jwt: {provider: hayai-browser-browser, scopes: ["hayai:parse"]}
+          jwt: {provider: hayai-browser, scopes: ["hayai:parse"]}
       - name: allow-formats-convert
         action: Allow
         operation:
           methods: [GET]
           path: {type: Exact, value: /api/v1/documents/formats}
         principal:
-          jwt: {provider: hayai-browser-browser, scopes: ["hayai:convert"]}
+          jwt: {provider: hayai-browser, scopes: ["hayai:convert"]}
       - name: allow-detect
         action: Allow
         operation:
           methods: [POST]
           path: {type: Exact, value: /api/v1/documents/detect}
         principal:
-          jwt: {provider: hayai-browser-browser, scopes: ["hayai:detect"]}
+          jwt: {provider: hayai-browser, scopes: ["hayai:detect"]}
       - name: allow-validate
         action: Allow
         operation:
           methods: [POST]
           path: {type: Exact, value: /api/v1/documents/validate}
         principal:
-          jwt: {provider: hayai-browser-browser, scopes: ["hayai:validate"]}
+          jwt: {provider: hayai-browser, scopes: ["hayai:validate"]}
       - name: allow-parse
         action: Allow
         operation:
           methods: [POST]
           path: {type: RegularExpression, value: "^/api/v1/documents/parse(/.*)?$"}
         principal:
-          jwt: {provider: hayai-browser-browser, scopes: ["hayai:parse"]}
+          jwt: {provider: hayai-browser, scopes: ["hayai:parse"]}
       - name: allow-convert
         action: Allow
         operation:
           methods: [POST]
           path: {type: RegularExpression, value: "^/api/v1/documents/convert(/.*)?$"}
         principal:
-          jwt: {provider: hayai-browser-browser, scopes: ["hayai:convert"]}
+          jwt: {provider: hayai-browser, scopes: ["hayai:convert"]}
 ---
 # Machine API: per-tenant service account + app password exchanged
 # at https://auth.hayai.ch/application/o/token/ for a short Bearer
@@ -209,7 +209,7 @@ spec:
 # rejected because it is not a JWT.
 #
 # PROVIDER SPLIT (Thomas approved 2026-12-14; manual merge only,
-# never automerge). Browser slug hayai and machine slug hayai
+# never automerge). Browser slug hayai and machine slug hayai-api
 # are separate providers/applications. Machine tokens must emit:
 # iss=https://auth.hayai.ch/application/o/hayai-api/, scalar aud=
 # https://app.hayai.ch/api, scalar hayai_tenant_id, scalar

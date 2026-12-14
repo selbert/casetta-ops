@@ -11,3 +11,4 @@ resources:
   - ./namespace.yaml
   - ./controller/ks.yaml
   - ./casetta/ks.yaml
+  - ./metering/ks.yaml

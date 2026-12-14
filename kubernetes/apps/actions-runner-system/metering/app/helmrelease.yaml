@@ -1,0 +1,180 @@
+---
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/helm.toolkit.fluxcd.io/helmrelease_v2.json
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: casetta-metering
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: gha-runner-scale-set
+  interval: 1h
+  values:
+    # Repository-scoped scale set: only selbert/hayai-metering jobs can
+    # land here. Workflows target it with `runs-on: casetta-metering`.
+    # Shares the arc-github-app secret, the gha-runner-scale-set
+    # OCIRepository and the maven-cache PVC with the casetta scale set
+    # (see ../casetta/app); the ARC GitHub App installation must include
+    # selbert/hayai-metering or the listener cannot register.
+    githubConfigUrl: https://github.com/selbert/hayai-metering
+    githubConfigSecret: arc-github-app
+    runnerScaleSetName: casetta-metering
+    # Explicit controller SA: without it the chart discovers the controller
+    # via a cluster lookup (label app.kubernetes.io/part-of=gha-rs-controller)
+    # at template time, which fails when templating without cluster access
+    # (flux diff/build, helm template). Controller release is arc-controller,
+    # so its SA is arc-controller-gha-rs-controller.
+    controllerServiceAccount:
+      namespace: actions-runner-system
+      name: arc-controller-gha-rs-controller
+    # Ephemeral runners; none kept warm (metering CI is occasional, cold
+    # start beats an idle pod) and concurrency capped at 2 so metering
+    # cannot starve the hayai scale set on the same am6 nodes.
+    minRunners: 0
+    maxRunners: 2
+    # Docker-in-Docker, explicit template instead of `containerMode: dind`:
+    # hayai-metering CI builds images (buildx) and may run the Quarkus
+    # native container
+    # build, so a privileged docker sidecar is required (that is why the
+    # namespace enforces PSS privileged; containerMode kubernetes cannot
+    # run docker build steps). The chart injects the DinD spec when
+    # containerMode is set and those injected values cannot be overridden,
+    # so the documented DinD configuration (Kubernetes >= 1.29 sidecar
+    # form) is copied here to set explicit ephemeral-storage
+    # requests/limits (ephemeral-storage AND memory) on BOTH the runner
+    # and the dind container. Without
+    # them, DinD image layers/build cache in the pod's ephemeral storage
+    # can get the runner pod evicted mid-job (run cancelled). Re-check
+    # this block against the chart's dind configuration on chart upgrades.
+    template:
+      spec:
+        # Pin runners to the two AM6 nodes: the N100 nodes have only
+        # 4 cores each and CI (tests + native build) starves them.
+        affinity:
+          nodeAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+              nodeSelectorTerms:
+                - matchExpressions:
+                    - key: kubernetes.io/hostname
+                      operator: In
+                      values: [am6-1, am6-2]
+        # Runner image user is uid/gid 1001. fsGroup makes the shared
+        # maven-cache PVC group-writable for every runner pod.
+        securityContext:
+          fsGroup: 1001
+        initContainers:
+          - name: init-dind-externals
+            image: ghcr.io/actions/actions-runner:latest
+            command: ["cp", "-r", "/home/runner/externals/.", "/home/runner/tmpDir/"]
+            volumeMounts:
+              - name: dind-externals
+                mountPath: /home/runner/tmpDir
+          # Fix ownership of cache content written before fsGroup was set
+          # (PVC root is root-owned on CephFS). Runs as root, only chowns
+          # the cache volume, then exits.
+          - name: maven-cache-chown
+            image: ghcr.io/selbert/casetta-runner:latest
+            command: ["sh", "-c", "chown -R 1001:1001 /maven-cache"]
+            securityContext:
+              runAsUser: 0
+            volumeMounts:
+              - name: maven-cache
+                mountPath: /maven-cache
+          # Docker daemon sidecar (native sidecar: initContainer with
+          # restartPolicy Always). Image layers and buildx cache live in
+          # this container's writable layer, i.e. pod ephemeral storage:
+          # request enough for scheduling/eviction accounting, limit caps
+          # a runaway build cache.
+          - name: dind
+            image: docker:dind
+            args:
+              - dockerd
+              - --host=unix:///var/run/docker.sock
+              - --group=$(DOCKER_GROUP_GID)
+            env:
+              - name: DOCKER_GROUP_GID
+                value: "123"
+            securityContext:
+              privileged: true
+            restartPolicy: Always
+            startupProbe:
+              exec:
+                command:
+                  - docker
+                  - info
+              initialDelaySeconds: 0
+              failureThreshold: 24
+              periodSeconds: 5
+            resources:
+              requests:
+                cpu: 500m
+                memory: 1Gi
+                ephemeral-storage: 10Gi
+              limits:
+                # The Quarkus native (GraalVM) container build runs INSIDE
+                # this DinD daemon, so its memory is charged to this
+                # container's cgroup. Without a limit here GraalVM sizes
+                # its heap from total NODE memory and can starve the node
+                # (runner limit alone does not bound it). 8Gi caps the
+                # native build; raise if native builds OOM (exit 137).
+                memory: 8Gi
+                ephemeral-storage: 20Gi
+            volumeMounts:
+              - name: work
+                mountPath: /home/runner/_work
+              - name: dind-sock
+                mountPath: /var/run
+              - name: dind-externals
+                mountPath: /home/runner/externals
+        containers:
+          - name: runner
+            # Custom image: official actions-runner + Temurin JDK 25 only
+            # (casetta-ops Dockerfile.runner, built by runner-image workflow).
+            # Package must be public or an imagePullSecret is required
+            # (hayai-metering repo is private).
+            image: ghcr.io/selbert/casetta-runner:latest
+            command: ["/home/runner/run.sh"]
+            env:
+              - name: DOCKER_HOST
+                value: unix:///var/run/docker.sock
+              - name: RUNNER_WAIT_FOR_DOCKER_IN_SECONDS
+                value: "120"
+              # Shared Maven cache on PVC (see pvc.yaml, no backup).
+              # Mounted OUTSIDE ~/.m2 on purpose: mounting at
+              # ~/.m2/repository makes kubelet create ~/.m2 root-owned,
+              # so setup-java/Maven cannot write ~/.m2/settings.xml
+              # (EACCES). With the cache elsewhere, ~/.m2 stays in the
+              # runner home and is writable by uid 1001.
+              # -Xmx2g: cap Maven heap explicitly instead of JVM ergonomics
+              # sizing from host memory; runner limit below is the hard cap.
+              - name: MAVEN_OPTS
+                value: -Xmx2g -Dmaven.repo.local=/home/runner/maven-cache
+            volumeMounts:
+              - name: work
+                mountPath: /home/runner/_work
+              - name: dind-sock
+                mountPath: /var/run
+              - name: maven-cache
+                mountPath: /home/runner/maven-cache
+            resources:
+              requests:
+                cpu: 500m
+                memory: 1Gi
+                # Checkout, build outputs and tool downloads land in the
+                # runner's ephemeral storage (Maven cache is on the PVC).
+                ephemeral-storage: 5Gi
+              limits:
+                # Hard cap for Maven/tests in the runner container.
+                # (Native GraalVM build is capped by the dind limit.)
+                memory: 6Gi
+                ephemeral-storage: 10Gi
+        volumes:
+          - name: work
+            emptyDir: {}
+          - name: dind-sock
+            emptyDir: {}
+          - name: dind-externals
+            emptyDir: {}
+          - name: maven-cache
+            persistentVolumeClaim:
+              claimName: maven-cache

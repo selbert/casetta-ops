@@ -7,3 +7,4 @@ resources:
   - ./networkpolicy.yaml
   - ./externalsecret-oidc.yaml
   - ./securitypolicy.yaml
+  - ./httproutefilter.yaml

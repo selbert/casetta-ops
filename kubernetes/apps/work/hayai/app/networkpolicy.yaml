@@ -1,6 +1,8 @@
 ---
-# Close the in-cluster bypass: only the envoy-internal and envoy-external
-# data planes may reach hayai. Gateway OIDC is meaningless if any pod can call
+# Close the in-cluster bypass: only the envoy-external data plane may
+# reach hayai (no internal route exists; envoy-internal was removed so
+# spoofed X-Hayai-* headers cannot reach the app through a second
+# gateway). Gateway auth is meaningless if any pod can call
 # hayai.work.svc.cluster.local:8080 directly.
 # VERIFY after rollout: kubelet probes (node-originated) still pass under
 # Cilium, and pod label app.kubernetes.io/name=hayai matches the live pod.
@@ -24,6 +26,6 @@ spec:
             matchExpressions:
               - key: gateway.envoyproxy.io/owning-gateway-name
                 operator: In
-                values: [envoy-internal, envoy-external]
+                values: [envoy-external]
       ports:
         - {protocol: TCP, port: 8080}

@@ -1,20 +1,232 @@
 ---
-# Machine API auth, both flavours terminate in Authentik-issued JWTs:
-# 1. OAuth client_credentials (client_id + client_secret) for tenants.
-# 2. API-key style: per-tenant Authentik service account + app password,
-#    exchanged at https://auth.devtom.ch/application/o/token/
-#    (grant_type=client_credentials, username, password=app password).
-# Envoy validates the JWT against Authentik JWKS; no auth filter in app,
-# no static API keys in the cluster. Provider must keep an RS256 signing
-# key (discovery advertises RS256) and the client_credentials grant.
-# hayai.ch phase 2 (NOT in this change): tokens minted via
-# https://auth.hayai.ch/application/o/token/ carry iss
-# https://auth.hayai.ch/application/o/mmr/ and are rejected here until
-# a second jwt provider (that issuer + its /jwks/) is added. Add it
-# only AFTER auth.hayai.ch DNS/JWKS is live, otherwise an unresolvable
-# remoteJWKS can invalidate this policy and break the devtom API.
-# Until then API clients keep using the auth.devtom.ch token endpoint;
-# those tokens work on app.hayai.ch.
+# Hayai dual browser + machine authentication, direct fail-closed
+# enforcement (no real users yet, Thomas 2026-12-14; design:
+# selbert/hayai docs/integrator-auth.md, PR #239).
+#
+# IdP boundary / Keycloak portability: everything IdP-specific lives
+# here and in the IdP configuration. The contract is standard
+# OIDC/JWT only -- iss, aud, sub, scope -- plus two normalized scalar
+# claims the IdP must emit from group/entitlement membership:
+#   hayai_tenant_id  immutable tenant id (one per customer
+#                    company/environment)
+#   hayai_scopes     space-separated bare scopes, e.g. "detect convert"
+# Envoy translates those into the normalized X-Hayai-* headers Hayai
+# consumes; no Authentik-specific name crosses into the app. Swapping
+# Authentik for Keycloak later means: new issuer/JWKS/client here,
+# claim mappers emitting the same claims, and replacing the
+# Authentik-specific provisioning adapter (service account + app
+# password exchange, metering) with per-tenant confidential clients /
+# service-account clients using client_credentials. Hayai itself and
+# the X-Hayai-* contract do not change.
+#
+# Authentik prerequisites verified by Thomas 2026-12-14 evening
+# (manual merge only, never automerge; see PR #1088 body for the
+# full evidence and remaining caveats):
+#   1. Groups hayai-api-detect/-validate/-parse/-convert exist;
+#      hayai-users is login/application access only and grants no operation. Parent-admin removal
+#      from the hayai-api-* groups was instructed; explicit
+#      confirmation is still outstanding -- confirm before merge.
+#   2. Four scope mappings hayai:detect/-validate/-parse/-convert
+#      plus the hayai-scope-authorization policy, bound to the
+#      application with policy engine mode All: a scope is granted
+#      ONLY on matching hayai-api-* group membership (requested
+#      scope alone grants nothing; negative test verified:
+#      detect-only account requesting hayai:convert was refused
+#      with invalid_grant).
+#   3. Scalar claims verified in real tokens: hayai_tenant_id
+#      (operator: hayai-operator-prod) and hayai_scopes
+#      (space-separated bare scopes), derived from
+#      membership/attributes, never from client input.
+#   4. Browser provider/application slug hayai: confidential,
+#      authorization code + refresh, RSA signing, no encryption,
+#      15-minute access tokens, claims included in the ID token,
+#      the four hayai:* scopes selected. Machine provider slug
+#      hayai-api is separate and client-credentials only.
+#   5. Real tokens verified before the split: scalar aud=
+#      https://app.hayai.ch/api exactly, scope/hayai_scopes only
+#      entitled values, 900 s lifetime. Browser login + sample
+#      conversion verified working after the audience override.
+#   No-secret app-password exchange was verified 2026-12-14:
+#   customers never receive the provider client secret. The
+#   remaining shared-provider issue is logout: scope-mapping
+#   claims (including the aud override) land in BOTH ID token
+#   and access token while Include claims in id_token is ON
+#   (turning it OFF removes them from the forwarded browser
+#   access token and Envoy rejects it), so Authentik
+#   end-session rejects id_token_hint whose aud is the API
+#   audience instead of the client_id. Thomas approved the
+#   browser/machine provider split 2026-12-14. Separate scope
+#   mappings with identical hayai:* scope names per provider:
+#   browser mappings return scope/tenant/hayai_scopes WITHOUT
+#   aud; machine mappings return the same plus aud=API. Authentik
+#   ScopeMapping.scope_name has no unique constraint and mappings
+#   are assigned per provider; never assign both variants to one
+#   provider. Browser JWT audiences transition API+client_id.
+# Merging fails closed for anything without the claims/scopes:
+# valid logins/tokens lacking them are denied at the gateway or
+# by Hayai tenancy enforce.
+#
+# Browser route: OIDC session cookie, Envoy forwards the access
+# token as Authorization, the JWT block validates it (issuer,
+# audience, JWKS) and asserts normalized headers; authorization
+# rules below enforce the group-derived operation scope per path.
+# Any entitled browser user in the tenant may convert; the
+# individual sub is asserted as credential id for audit.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: hayai-oidc
+spec:
+  targetRefs:
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: hayai-external}
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: hayai-browser-api}
+  oidc:
+    provider:
+      issuer: https://auth.hayai.ch/application/o/hayai/
+    clientID: 2vakDhzZH5h1qSv8Dz9jm841EGvIw40fxhgf7g80
+    clientSecret: {name: hayai-oidc-secret}
+    redirectURL: https://app.hayai.ch/oauth2/callback
+    logoutPath: /oauth2/logout
+    # Request every operation scope; the IdP mappings must only
+    # grant the ones the user's groups entitle (see header).
+    scopes: [openid, profile, email, "hayai:detect", "hayai:validate", "hayai:parse", "hayai:convert"]
+    # No RFC 8707 resource: browser provider mappings must NOT
+    # override aud. Browser ID token and forwarded access token
+    # keep aud=<browser client_id>, so Authentik end-session
+    # accepts id_token_hint and logout works. Machine provider
+    # mappings alone override aud to the API audience below.
+    forwardAccessToken: true
+    denyRedirect:
+      headers:
+        - {name: Accept, type: RegularExpression, value: ".*application/json.*"}
+        - {name: X-Requested-With, type: Exact, value: XMLHttpRequest}
+    cookieNames: {suffix: hayai, accessToken: oidc-access-token, idToken: oidc-id-token}
+  jwt:
+    providers:
+      # Browser JWT provider. Audiences transition while browser
+      # mappings are swapped: current mappings emit API audience;
+      # final browser mappings emit client_id. Remove API audience
+      # after mapping swap + Hayai plural-audiences image are live.
+      - name: hayai-browser
+        issuer: https://auth.hayai.ch/application/o/hayai/
+        audiences: ["2vakDhzZH5h1qSv8Dz9jm841EGvIw40fxhgf7g80", "https://app.hayai.ch/api"]
+        remoteJWKS:
+          uri: https://auth.hayai.ch/application/o/hayai/jwks/
+        claimToHeaders:
+          - {claim: hayai_tenant_id, header: X-Hayai-Tenant-Id}
+          - {claim: sub, header: X-Hayai-Credential-Id}
+          - {claim: sub, header: x-auth-subject}
+          - {claim: hayai_scopes, header: X-Hayai-Scopes}
+          - {claim: iss, header: X-Hayai-Issuer}
+          - {claim: aud, header: X-Hayai-Audience}
+  # Cookie-authenticated mutating requests must be same-origin.
+  csrf: {}
+  authorization:
+    defaultAction: Deny
+    rules:
+      # OAuth callback/logout must be reachable before a session/JWT
+      # exists. Envoy Gateway requires every authorization rule to
+      # carry a principal or a CEL expression; scope this CEL to the
+      # OAuth flow paths only, matching the operation path below.
+      - name: allow-oauth-flow
+        action: Allow
+        operation:
+          path: {type: PathPrefix, value: /oauth2/}
+        cel: "request.path.startsWith('/oauth2/')"
+      - name: allow-ui
+        action: Allow
+        operation:
+          path: {type: PathPrefix, value: /api, invert: true}
+        principal:
+          jwt:
+            provider: hayai-browser
+            claims:
+              - {name: iss, values: ["https://auth.hayai.ch/application/o/hayai/"]}
+      - name: allow-formats-detect
+        action: Allow
+        operation:
+          methods: [GET]
+          path: {type: Exact, value: /api/v1/documents/formats}
+        principal:
+          jwt: {provider: hayai-browser, scopes: ["hayai:detect"]}
+      - name: allow-formats-validate
+        action: Allow
+        operation:
+          methods: [GET]
+          path: {type: Exact, value: /api/v1/documents/formats}
+        principal:
+          jwt: {provider: hayai-browser, scopes: ["hayai:validate"]}
+      - name: allow-formats-parse
+        action: Allow
+        operation:
+          methods: [GET]
+          path: {type: Exact, value: /api/v1/documents/formats}
+        principal:
+          jwt: {provider: hayai-browser, scopes: ["hayai:parse"]}
+      - name: allow-formats-convert
+        action: Allow
+        operation:
+          methods: [GET]
+          path: {type: Exact, value: /api/v1/documents/formats}
+        principal:
+          jwt: {provider: hayai-browser, scopes: ["hayai:convert"]}
+      - name: allow-detect
+        action: Allow
+        operation:
+          methods: [POST]
+          path: {type: Exact, value: /api/v1/documents/detect}
+        principal:
+          jwt: {provider: hayai-browser, scopes: ["hayai:detect"]}
+      - name: allow-validate
+        action: Allow
+        operation:
+          methods: [POST]
+          path: {type: Exact, value: /api/v1/documents/validate}
+        principal:
+          jwt: {provider: hayai-browser, scopes: ["hayai:validate"]}
+      - name: allow-parse
+        action: Allow
+        operation:
+          methods: [POST]
+          path: {type: RegularExpression, value: "^/api/v1/documents/parse(/.*)?$"}
+        principal:
+          jwt: {provider: hayai-browser, scopes: ["hayai:parse"]}
+      - name: allow-convert
+        action: Allow
+        operation:
+          methods: [POST]
+          path: {type: RegularExpression, value: "^/api/v1/documents/convert(/.*)?$"}
+        principal:
+          jwt: {provider: hayai-browser, scopes: ["hayai:convert"]}
+---
+# Machine API: per-tenant service account + app password exchanged
+# at https://auth.hayai.ch/application/o/token/ for a short Bearer
+# JWT (grant_type=client_credentials, username, password=app
+# password, scope=hayai:convert, resource=https://app.hayai.ch/api,
+# NO client_secret -- verified 2026-12-14; the provider secret is
+# operator-only and must never be distributed to customers). The
+# raw app password never reaches Hayai; sending it as Bearer is
+# rejected because it is not a JWT.
+#
+# PROVIDER SPLIT (Thomas approved 2026-12-14; manual merge only,
+# never automerge). Browser slug hayai and machine slug hayai-api
+# are separate providers/applications. Machine tokens must emit:
+# iss=https://auth.hayai.ch/application/o/hayai-api/, scalar aud=
+# https://app.hayai.ch/api, scalar hayai_tenant_id, scalar
+# hayai_scopes, group-derived hayai:* scopes only. Default Deny;
+# every rule requires the operation scope.
+#
+# Authentik prerequisites: machine application/provider slug
+# hayai-api, client_credentials ONLY, confidential (secret
+# operator-only), RSA signing, no encryption, 15-minute access
+# tokens, Include claims in id_token ON (claims must reach the
+# access token), scopes openid + hayai:detect/-validate/-parse/
+# -convert selected, machine scope mappings + the
+# hayai-scope-authorization policy bound with policy engine mode
+# All, group binding hayai-users. Browser mappings return the
+# same tenant/scopes claims without aud override; never assign
+# both mapping variants to one provider.
+#
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
@@ -24,33 +236,74 @@ spec:
     - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: hayai-api}
   jwt:
     providers:
-      - name: authentik-hayai
-        issuer: https://auth.devtom.ch/application/o/mmr/
+      - name: hayai-api
+        issuer: https://auth.hayai.ch/application/o/hayai-api/
+        audiences: ["https://app.hayai.ch/api"]
         remoteJWKS:
-          uri: https://auth.devtom.ch/application/o/mmr/jwks/
+          uri: https://auth.hayai.ch/application/o/hayai-api/jwks/
         claimToHeaders:
-          - claim: sub
-            header: x-auth-subject
----
-# hayai.ch UI OIDC: Envoy OIDC policy has exactly one redirectURL
-# and host-only cookies, hence a dedicated policy for app.hayai.ch.
-# Same Authentik application/provider (slug `mmr`), client and secret.
-# Authentik provider redirect URI https://app.hayai.ch/oauth2/callback
-# was added by Thomas 2026-12-13; logout URI (single field) now
-# points at https://app.hayai.ch/oauth2/logout.
-apiVersion: gateway.envoyproxy.io/v1alpha1
-kind: SecurityPolicy
-metadata:
-  name: hayai-oidc
-spec:
-  targetRefs:
-    - {group: gateway.networking.k8s.io, kind: HTTPRoute, name: hayai-external}
-  oidc:
-    provider:
-      issuer: https://auth.hayai.ch/application/o/mmr/
-    clientID: 2vakDhzZH5h1qSv8Dz9jm841EGvIw40fxhgf7g80
-    clientSecret: {name: hayai-oidc-secret}
-    redirectURL: https://app.hayai.ch/oauth2/callback
-    logoutPath: /oauth2/logout
-    scopes: [openid, profile, email]
-    cookieNames: {accessToken: oidc-access-token, idToken: oidc-id-token}
+          - {claim: hayai_tenant_id, header: X-Hayai-Tenant-Id}
+          - {claim: sub, header: X-Hayai-Credential-Id}
+          - {claim: sub, header: x-auth-subject}
+          - {claim: hayai_scopes, header: X-Hayai-Scopes}
+          - {claim: iss, header: X-Hayai-Issuer}
+          - {claim: aud, header: X-Hayai-Audience}
+  authorization:
+    defaultAction: Deny
+    rules:
+      - name: allow-formats-detect
+        action: Allow
+        operation:
+          methods: [GET]
+          path: {type: Exact, value: /api/v1/documents/formats}
+        principal:
+          jwt: {provider: hayai-api, scopes: ["hayai:detect"]}
+      - name: allow-formats-validate
+        action: Allow
+        operation:
+          methods: [GET]
+          path: {type: Exact, value: /api/v1/documents/formats}
+        principal:
+          jwt: {provider: hayai-api, scopes: ["hayai:validate"]}
+      - name: allow-formats-parse
+        action: Allow
+        operation:
+          methods: [GET]
+          path: {type: Exact, value: /api/v1/documents/formats}
+        principal:
+          jwt: {provider: hayai-api, scopes: ["hayai:parse"]}
+      - name: allow-formats-convert
+        action: Allow
+        operation:
+          methods: [GET]
+          path: {type: Exact, value: /api/v1/documents/formats}
+        principal:
+          jwt: {provider: hayai-api, scopes: ["hayai:convert"]}
+      - name: allow-detect
+        action: Allow
+        operation:
+          methods: [POST]
+          path: {type: Exact, value: /api/v1/documents/detect}
+        principal:
+          jwt: {provider: hayai-api, scopes: ["hayai:detect"]}
+      - name: allow-validate
+        action: Allow
+        operation:
+          methods: [POST]
+          path: {type: Exact, value: /api/v1/documents/validate}
+        principal:
+          jwt: {provider: hayai-api, scopes: ["hayai:validate"]}
+      - name: allow-parse
+        action: Allow
+        operation:
+          methods: [POST]
+          path: {type: RegularExpression, value: "^/api/v1/documents/parse(/.*)?$"}
+        principal:
+          jwt: {provider: hayai-api, scopes: ["hayai:parse"]}
+      - name: allow-convert
+        action: Allow
+        operation:
+          methods: [POST]
+          path: {type: RegularExpression, value: "^/api/v1/documents/convert(/.*)?$"}
+        principal:
+          jwt: {provider: hayai-api, scopes: ["hayai:convert"]}

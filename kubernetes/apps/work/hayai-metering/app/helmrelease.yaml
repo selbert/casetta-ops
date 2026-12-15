@@ -270,6 +270,12 @@ spec:
                     - X-Hayai-Customer-Name
                     - X-Hayai-Customer-Username
                     - X-Hayai-Customer-Tenant-Id
+                    - X-Hayai-Customer-Tenant-Ids
+                    - X-Hayai-Customer-Company-Id
+                    - X-Hayai-Customer-Environment
+                    - X-Hayai-Tenant-Id
+                    - X-Hayai-Company-Id
+                    - X-Hayai-Environment
                     - X-Hayai-Customer-Groups
                     - X-Hayai-Gateway-Assertion
                     - X-Admin-Token
@@ -304,6 +310,12 @@ spec:
                     - X-Hayai-Customer-Name
                     - X-Hayai-Customer-Username
                     - X-Hayai-Customer-Tenant-Id
+                    - X-Hayai-Customer-Tenant-Ids
+                    - X-Hayai-Customer-Company-Id
+                    - X-Hayai-Customer-Environment
+                    - X-Hayai-Tenant-Id
+                    - X-Hayai-Company-Id
+                    - X-Hayai-Environment
                     - X-Hayai-Customer-Groups
                     - X-Admin-Token
                     - Authorization
@@ -403,6 +415,9 @@ spec:
                     - X-Hayai-Operator-Name
                     - X-Hayai-Operator-Username
                     - X-Hayai-Operator-Groups
+                    - X-Hayai-Tenant-Id
+                    - X-Hayai-Company-Id
+                    - X-Hayai-Environment
                     - X-Admin-Token
                     - Authorization
               - type: ExtensionRef
@@ -484,6 +499,12 @@ spec:
                     - X-Hayai-Customer-Name
                     - X-Hayai-Customer-Username
                     - X-Hayai-Customer-Tenant-Id
+                    - X-Hayai-Customer-Tenant-Ids
+                    - X-Hayai-Customer-Company-Id
+                    - X-Hayai-Customer-Environment
+                    - X-Hayai-Tenant-Id
+                    - X-Hayai-Company-Id
+                    - X-Hayai-Environment
                     - X-Hayai-Customer-Groups
                     - X-Hayai-Gateway-Assertion
                     - X-Admin-Token

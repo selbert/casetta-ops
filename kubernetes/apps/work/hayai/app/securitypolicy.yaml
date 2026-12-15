@@ -61,7 +61,9 @@
 #   aud; machine mappings return the same plus aud=API. Authentik
 #   ScopeMapping.scope_name has no unique constraint and mappings
 #   are assigned per provider; never assign both variants to one
-#   provider. Browser JWT audiences transition API+client_id.
+#   provider. Browser JWT audience is client_id only (verified
+#   2026-12-15: no-aud mappings, invalidation flow, grants,
+#   login/convert/logout all work).
 # Merging fails closed for anything without the claims/scopes:
 # valid logins/tokens lacking them are denied at the gateway or
 # by Hayai tenancy enforce.
@@ -83,6 +85,11 @@ spec:
   oidc:
     provider:
       issuer: https://auth.hayai.ch/application/o/hayai/
+      # RP-initiated logout: logoutPath alone only clears Envoy
+      # cookies and Authentik SSO silently re-authenticates.
+      # Browser provider invalidation flow must be
+      # default-invalidation-flow (full SSO logout).
+      endSessionEndpoint: https://auth.hayai.ch/application/o/hayai/end-session/
     clientID: 2vakDhzZH5h1qSv8Dz9jm841EGvIw40fxhgf7g80
     clientSecret: {name: hayai-oidc-secret}
     redirectURL: https://app.hayai.ch/oauth2/callback
@@ -115,13 +122,13 @@ spec:
     cookieNames: {suffix: hayai, accessToken: oidc-access-token, idToken: oidc-id-token}
   jwt:
     providers:
-      # Browser JWT provider. Audiences transition while browser
-      # mappings are swapped: current mappings emit API audience;
-      # final browser mappings emit client_id. Remove API audience
-      # after mapping swap + Hayai plural-audiences image are live.
+      # Browser JWT provider. Browser mappings emit no aud
+      # override, so audience is the browser client_id only.
+      # The API audience belongs solely to machine provider
+      # hayai-api below.
       - name: hayai-browser
         issuer: https://auth.hayai.ch/application/o/hayai/
-        audiences: ["2vakDhzZH5h1qSv8Dz9jm841EGvIw40fxhgf7g80", "https://app.hayai.ch/api"]
+        audiences: ["2vakDhzZH5h1qSv8Dz9jm841EGvIw40fxhgf7g80"]
         remoteJWKS:
           uri: https://auth.hayai.ch/application/o/hayai/jwks/
         claimToHeaders:

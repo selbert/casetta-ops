@@ -10,7 +10,7 @@ Three hostnames, one surface each, no overlap:
 | Hostname | Surface | Auth |
 |---|---|---|
 | `admin.hayai.ch` | Operator UI only (`/`, `/customers*`, `/oauth2*`) | Authentik OIDC, group `hayai-metering-admins` |
-| `portal.hayai.ch` | Customer portal only (`/portal*`, `/oauth2*`, `/` redirects to `/portal`) | Authentik OIDC, groups `hayai-customer-admins` / `hayai-customer-viewers`, tenant from the verified `hayai_tenant_id` claim |
+| `portal.hayai.ch` | Public login/contact root (`GET /` only, no customer data) + customer console (`/console*`, `/oauth2*`) | Root public; console Authentik OIDC, groups `hayai-customer-admins` / `hayai-customer-viewers`, tenant from the verified `hayai_tenant_id` claim |
 | `metering.hayai.ch` | Machine API only (three exact POST paths below) | Per-instance Ed25519 signature in the request body, verified by metering. No OIDC, no admin token, no UI |
 
 The machine paths, exactly as metering implements them
@@ -30,7 +30,7 @@ Everything else gets a gateway 404 on every hostname:
 `/api/v1/admin/*` (the admin JSON API stays internal-only,
 work namespace + `X-Admin-Token`, never a browser or machine
 credential), `/q/*`, and each surface's paths on the other
-hostnames (`/portal` on admin, `/customers` on portal, any UI
+hostnames (`/console` on admin, `/customers` and `/portal` on portal, any UI
 path or GET on metering). The operator group grants no portal
 access (no impersonation); customers are archived, never
 hard-deleted.
@@ -55,7 +55,8 @@ existing Envoy certificate. No hayai.ch origin certificate
 and no Cloudflare dashboard tunnel change are needed.
 
 Gatus: admin and portal are external endpoints (portal probes
-`/portal`); metering probes `/` expecting the gateway 404,
+the public `/` root, 200 login/contact); metering probes `/`
+expecting the gateway 404,
 which proves DNS + tunnel + Envoy host routing. There is no
 safe unauthenticated GET on the machine hostname by design,
 so backend/machine health remains metering's silent-instance
@@ -64,10 +65,10 @@ alerting plus the pod probes — do not add a health path
 
 ## Preconditions
 
-1. A metering image containing the operator UI and customer
-   portal is released **and pinned in casetta** (at the time of
-   writing casetta still pins `native-v0.3.1`, which predates
-   both; the image bump is a separate change). Merging this PR
+1. A metering image containing the operator UI, public portal
+   root and `/console` customer console is released **and
+   pinned in casetta** (1.0.0 has the old `/portal` path; the
+   console-route release/pin is a separate change). Merging this PR
    before that exposes login pages in front of a backend
    without the UI/portal routes. Note the machine endpoints
    already exist in 0.3.1: if `metering.hayai.ch` is needed
@@ -217,9 +218,12 @@ Browser surfaces:
 - A logged-in non-admin gets 403 at the gateway and never
   sees metering data; an operator account on
   `portal.hayai.ch` gets 403 (no impersonation).
-- `https://portal.hayai.ch/` redirects to `/portal`; customer
-  admin sees only their tenant, viewer is read-only (writes
-  403), a user without `hayai_tenant_id` is refused.
+- `https://portal.hayai.ch/` unauthenticated shows only the
+  public login/contact page (no customer data, forged identity
+  headers change nothing); `/console` unauthenticated redirects
+  to Authentik login; customer admin sees only their tenant,
+  viewer is read-only (writes 403), a user without
+  `hayai_tenant_id` is refused; `/portal` returns gateway 404.
 - Header spoofing: `curl` with forged `X-Hayai-Operator-*`,
   `X-Hayai-Customer-*` and `X-Hayai-Gateway-Assertion` headers
   (no session, and with a non-privileged session) never yields
@@ -229,7 +233,7 @@ Browser surfaces:
 
 Machine surface (`metering.hayai.ch`):
 
-- `GET /`, `GET /customers`, `GET /portal`, `GET /oauth2/...`
+- `GET /`, `GET /customers`, `GET /console`, `GET /portal`, `GET /oauth2/...`
   and `GET` on each machine path return gateway 404 (no UI,
   POST-only).
 - `POST /api/v1/usage-events:batch` with `{}` or

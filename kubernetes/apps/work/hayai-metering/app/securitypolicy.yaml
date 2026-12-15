@@ -1,5 +1,7 @@
 ---
-# Browser OIDC for the two metering surfaces. One SecurityPolicy
+# Browser OIDC for the two metering surfaces. The public
+# portal root is a separate hayai-portal-public HTTPRoute with
+# no SecurityPolicy; this policy gates /console + /oauth2 only. One SecurityPolicy
 # per hostname/surface, each with its own Authentik application,
 # client, secret, cookie names and authorization rule, so an
 # operator session can never become a portal session (and vice

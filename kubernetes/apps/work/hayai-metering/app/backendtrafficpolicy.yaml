@@ -37,6 +37,9 @@ spec:
     - group: gateway.networking.k8s.io
       kind: HTTPRoute
       name: hayai-portal
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: hayai-portal-public
   rateLimit:
     local:
       rules:

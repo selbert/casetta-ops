@@ -57,6 +57,7 @@ spec:
               # no fallback to the admin token or to each other).
               # Never put those values in git.
               METERING_OPERATOR_ADMIN_GROUP: hayai-metering-admins
+              METERING_PORTAL_PUBLIC_HOST: portal.hayai.ch
               METERING_PORTAL_ADMIN_GROUP: hayai-customer-admins
               METERING_PORTAL_VIEWER_GROUP: hayai-customer-viewers
             envFrom:
@@ -173,8 +174,8 @@ spec:
     # Three hostnames, one surface each (Thomas's decision
     # 2026-12-14; runbook ../EXPOSURE.md):
     # - admin.hayai.ch: operator UI only, OIDC SecurityPolicy.
-    # - portal.hayai.ch: customer portal only, OIDC
-    #   SecurityPolicy.
+    # - portal.hayai.ch: public login/contact root only;
+    #   /console customer self-service behind OIDC SecurityPolicy.
     # - metering.hayai.ch: machine API only (customer-hosted
     #   Hayai reporters), NO UI, NO admin API, NO OIDC. Auth is
     #   the per-instance Ed25519 signature inside every
@@ -268,16 +269,38 @@ spec:
             backendRefs:
               - identifier: app
                 port: *port
-      portal:
-        forceRename: hayai-portal
+      portal-public:
+        forceRename: hayai-portal-public
         annotations:
           # Intentionally public, external in Gatus (see operator
-          # route). Root is not a portal page, so probe /portal.
+          # route). Probes the public login/contact root (200, no
+          # customer data); /console is OIDC-gated below.
           gatus.home-operations.com/endpoint: |-
             group: external
-            path: /portal
             client:
               dns-resolver: tcp://1.1.1.1:53
+        hostnames:
+          - "portal.hayai.ch"
+        parentRefs:
+          - name: envoy-external
+            namespace: network
+        rules:
+          # Public landing only. Separate HTTPRoute so the portal
+          # SecurityPolicy (targeting hayai-portal) cannot gate it;
+          # every identity/admin header is stripped and metering
+          # host-gates this page to portal.hayai.ch.
+          - name: public-root
+            matches:
+              - path:
+                  type: Exact
+                  value: /
+                method: GET
+            filters: *strip-all-identity
+            backendRefs:
+              - identifier: app
+                port: *port
+      portal:
+        forceRename: hayai-portal
         hostnames:
           - "portal.hayai.ch"
         parentRefs:
@@ -293,23 +316,11 @@ spec:
             backendRefs:
               - identifier: app
                 port: *port
-          - name: root-redirect
-            matches:
-              - path:
-                  type: Exact
-                  value: /
-            filters:
-              - type: RequestRedirect
-                requestRedirect:
-                  path:
-                    type: ReplaceFullPath
-                    replaceFullPath: /portal
-                  statusCode: 302
-          - name: portal
+          - name: console
             matches:
               - path:
                   type: PathPrefix
-                  value: /portal
+                  value: /console
             filters:
               - type: RequestHeaderModifier
                 requestHeaderModifier:
@@ -352,7 +363,7 @@ spec:
         rules:
           # Exact paths + POST only, mirroring metering's
           # resources one-to-one. Anything else on this hostname
-          # (GET on these paths, /, /customers, /portal,
+          # (GET on these paths, /, /customers, /console,
           # /oauth2*, /api/v1/admin/*, /q/*) has no match and
           # gets a gateway 404. No SecurityPolicy targets this
           # route: OIDC/JWT would be wrong for headless reporters

@@ -180,6 +180,10 @@ spec:
             filters:
               # UI route asserts no identity headers; strip any
               # client-supplied ones so they can never be trusted.
+              # Split across two filters: Gateway API caps each
+              # requestHeaderModifier remove list at 16 entries
+              # (app-template schema enforces it), and one list
+              # here previously exceeded it (with duplicates).
               - type: RequestHeaderModifier
                 requestHeaderModifier:
                   remove:
@@ -190,12 +194,11 @@ spec:
                     - X-Hayai-Customer-Tenant-Ids
                     - X-Hayai-Customer-Company-Id
                     - X-Hayai-Customer-Environment
+              - type: RequestHeaderModifier
+                requestHeaderModifier:
+                  remove:
                     - X-Hayai-Credential-Id
                     - X-Hayai-Scopes
-                    - X-Hayai-Customer-Tenant-Id
-                    - X-Hayai-Customer-Tenant-Ids
-                    - X-Hayai-Customer-Company-Id
-                    - X-Hayai-Customer-Environment
                     - X-Hayai-Issuer
                     - X-Hayai-Audience
                     - X-Hayai-Gateway-Assertion

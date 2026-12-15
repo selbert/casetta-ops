@@ -73,7 +73,9 @@
 # audience, JWKS) and asserts normalized headers; authorization
 # rules below enforce the group-derived operation scope per path.
 # Any entitled browser user in the tenant may convert; the
-# individual sub is asserted as credential id for audit.
+# individual sub is asserted as credential id for tenancy binding
+# only -- audit/logs show the actor name/email/username asserted
+# below, never the sub hash.
 apiVersion: gateway.envoyproxy.io/v1alpha1
 kind: SecurityPolicy
 metadata:
@@ -138,6 +140,20 @@ spec:
           - {claim: sub, header: X-Hayai-Credential-Id}
           - {claim: sub, header: x-auth-subject}
           - {claim: hayai_scopes, header: X-Hayai-Scopes}
+          # Display-only actor identity for Hayai logs/UI: standard
+          # OIDC name/email/preferred_username, so a human reads a
+          # name/username, never the sub hash above (which stays the
+          # internal credential-binding id). Hayai resolves
+          # name -> email -> username and fails safe to actor=- when
+          # a claim is absent/malformed; these headers never
+          # authorize anything. Authentik must emit the claims in
+          # the access token: browser route already requests
+          # profile+email scopes; machine provider must also grant
+          # profile/email (or otherwise emit preferred_username for
+          # service accounts) -- verify in a real token before merge.
+          - {claim: name, header: X-Hayai-Actor-Name}
+          - {claim: email, header: X-Hayai-Actor-Email}
+          - {claim: preferred_username, header: X-Hayai-Actor-Username}
           # No iss/aud claimToHeaders: this provider's issuer and
           # audiences above are the validation; Hayai (with
           # selbert/hayai#249) needs no issuer/audience knowledge.
@@ -272,6 +288,20 @@ spec:
           - {claim: sub, header: X-Hayai-Credential-Id}
           - {claim: sub, header: x-auth-subject}
           - {claim: hayai_scopes, header: X-Hayai-Scopes}
+          # Display-only actor identity for Hayai logs/UI: standard
+          # OIDC name/email/preferred_username, so a human reads a
+          # name/username, never the sub hash above (which stays the
+          # internal credential-binding id). Hayai resolves
+          # name -> email -> username and fails safe to actor=- when
+          # a claim is absent/malformed; these headers never
+          # authorize anything. Authentik must emit the claims in
+          # the access token: browser route already requests
+          # profile+email scopes; machine provider must also grant
+          # profile/email (or otherwise emit preferred_username for
+          # service accounts) -- verify in a real token before merge.
+          - {claim: name, header: X-Hayai-Actor-Name}
+          - {claim: email, header: X-Hayai-Actor-Email}
+          - {claim: preferred_username, header: X-Hayai-Actor-Username}
           # No iss/aud claimToHeaders: this provider's issuer and
           # audiences above are the validation; Hayai (with
           # selbert/hayai#249) needs no issuer/audience knowledge.

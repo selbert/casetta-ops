@@ -220,10 +220,17 @@ spec:
           # Intentionally public: classify as external in Gatus (same
           # pattern as authentik) so GatusEndpointExposed does not fire
           # and GatusEndpointDown covers app.hayai.ch via public DNS.
+          # An unauthenticated probe is redirected to Authentik by
+          # OIDC, so 302 is the healthy status; ignore-redirect
+          # judges this route's own response instead of following
+          # into the login page (whose 200 would mask a broken
+          # redirect and couple this check to Authentik's UI).
           gatus.home-operations.com/endpoint: |-
             group: external
+            conditions: ["[STATUS] == 302"]
             client:
               dns-resolver: tcp://1.1.1.1:53
+              ignore-redirect: true
         hostnames:
           - "app.hayai.ch"
         parentRefs:
@@ -270,6 +277,17 @@ spec:
                     - x-auth-subject
       browser-api:
         forceRename: hayai-browser-api
+        annotations:
+          # Gatus probes /api unauthenticated (no session cookie),
+          # which the gateway answers 401 JSON -- that is the
+          # healthy status for this route, not a 200. Without
+          # the condition the default [STATUS] == 200 reports
+          # GatusEndpointDown on a working gateway.
+          gatus.home-operations.com/endpoint: |-
+            group: external
+            conditions: ["[STATUS] == 401"]
+            client:
+              dns-resolver: tcp://1.1.1.1:53
         hostnames:
           - "app.hayai.ch"
         parentRefs:
@@ -306,6 +324,17 @@ spec:
                     - X-Hayai-Gateway-Assertion
       api:
         forceRename: hayai-api
+        annotations:
+          # Gatus probes /api unauthenticated (no Authorization header),
+          # which the gateway answers 401 JSON -- that is the
+          # healthy status for this route, not a 200. Without
+          # the condition the default [STATUS] == 200 reports
+          # GatusEndpointDown on a working gateway.
+          gatus.home-operations.com/endpoint: |-
+            group: external
+            conditions: ["[STATUS] == 401"]
+            client:
+              dns-resolver: tcp://1.1.1.1:53
         hostnames:
           - "app.hayai.ch"
         parentRefs:
@@ -339,6 +368,17 @@ spec:
                     - X-Hayai-Gateway-Assertion
       api-anonymous:
         forceRename: hayai-api-anonymous
+        annotations:
+          # Gatus probes /api unauthenticated (anonymous by design),
+          # which the gateway answers 401 JSON -- that is the
+          # healthy status for this route, not a 200. Without
+          # the condition the default [STATUS] == 200 reports
+          # GatusEndpointDown on a working gateway.
+          gatus.home-operations.com/endpoint: |-
+            group: external
+            conditions: ["[STATUS] == 401"]
+            client:
+              dns-resolver: tcp://1.1.1.1:53
         hostnames:
           - "app.hayai.ch"
         parentRefs:

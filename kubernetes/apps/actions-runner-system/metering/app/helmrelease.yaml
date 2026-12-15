@@ -28,11 +28,12 @@ spec:
       namespace: actions-runner-system
       name: arc-controller-gha-rs-controller
     # Ephemeral runners; none kept warm (metering CI is occasional, cold
-    # start beats an idle pod) and concurrency capped at 1 after cluster
-    # overcommit alerts (2026-12-14), so metering cannot starve the
-    # hayai scale set on the same am6 nodes.
+    # start beats an idle pod). Concurrency raised back to 2 because a
+    # single runner makes metering CI too slow; realistic requests below
+    # (runner 1500m/3Gi + DinD 2500m/7Gi) keep scheduler accounting
+    # honest on the shared am6 nodes.
     minRunners: 0
-    maxRunners: 1
+    maxRunners: 2
     # Docker-in-Docker, explicit template instead of `containerMode: dind`:
     # hayai-metering CI builds images (buildx) and may run the Quarkus
     # native container

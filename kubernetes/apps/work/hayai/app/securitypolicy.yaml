@@ -224,18 +224,23 @@ spec:
           path: {type: Exact, value: /api/v1/documents/validate}
         principal:
           jwt: {provider: hayai-browser, scopes: ["hayai:validate"]}
+      # Envoy RBAC matches the full :path including the query
+      # string, so parse/convert regexes must allow an optional
+      # query (e.g. convert?target=...) or scoped requests are
+      # denied. The operation segment stays fixed before any
+      # subpath/query, so this cannot widen to other operations.
       - name: allow-parse
         action: Allow
         operation:
           methods: [POST]
-          path: {type: RegularExpression, value: "^/api/v1/documents/parse(/.*)?$"}
+          path: {type: RegularExpression, value: "^/api/v1/documents/parse(/[^?]*)?([?].*)?$"}
         principal:
           jwt: {provider: hayai-browser, scopes: ["hayai:parse"]}
       - name: allow-convert
         action: Allow
         operation:
           methods: [POST]
-          path: {type: RegularExpression, value: "^/api/v1/documents/convert(/.*)?$"}
+          path: {type: RegularExpression, value: "^/api/v1/documents/convert(/[^?]*)?([?].*)?$"}
         principal:
           jwt: {provider: hayai-browser, scopes: ["hayai:convert"]}
 ---
@@ -352,17 +357,18 @@ spec:
           path: {type: Exact, value: /api/v1/documents/validate}
         principal:
           jwt: {provider: hayai-api, scopes: ["hayai:validate"]}
+      # Optional query string allowed; see browser policy note above.
       - name: allow-parse
         action: Allow
         operation:
           methods: [POST]
-          path: {type: RegularExpression, value: "^/api/v1/documents/parse(/.*)?$"}
+          path: {type: RegularExpression, value: "^/api/v1/documents/parse(/[^?]*)?([?].*)?$"}
         principal:
           jwt: {provider: hayai-api, scopes: ["hayai:parse"]}
       - name: allow-convert
         action: Allow
         operation:
           methods: [POST]
-          path: {type: RegularExpression, value: "^/api/v1/documents/convert(/.*)?$"}
+          path: {type: RegularExpression, value: "^/api/v1/documents/convert(/[^?]*)?([?].*)?$"}
         principal:
           jwt: {provider: hayai-api, scopes: ["hayai:convert"]}

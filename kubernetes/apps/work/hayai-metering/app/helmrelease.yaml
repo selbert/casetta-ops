@@ -314,6 +314,9 @@ spec:
                   value: /customers
               - path:
                   type: PathPrefix
+                  value: /licenses
+              - path:
+                  type: PathPrefix
                   value: /billing
               - path:
                   type: PathPrefix

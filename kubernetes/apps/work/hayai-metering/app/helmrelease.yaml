@@ -89,16 +89,15 @@ spec:
           app:
             image:
               repository: ghcr.io/selbert/hayai-metering
-              # Native image pinned to metering release 1.5.0
-              # (includes framework Quarkus REST CSRF #78,
-              # operator license management #77/#82 and
-              # Flyway V8, on top of 1.4.1).
+              # Native image pinned to metering release 1.5.1
+              # (includes the Authentik app-password token
+              # PATCH owner fix for API-key provisioning,
+              # on top of 1.5.0).
               # Verified publicly pullable from GHCR before
               # this pin (digest
-              # sha256:5aa453a71697714b3ecdf6f0aba5d86f28375ce5d693ad867924b8f626d48971).
-              # Never latest. Rollback: native-v1.4.1, but
-              # assess Flyway V8 first.
-              tag: native-v1.5.0
+              # sha256:87458d0499026b7b6d6c62a54e99a8d57c0ca0c487fc0fb0d2d505de81f212b8).
+              # Never latest. Rollback: native-v1.5.0.
+              tag: native-v1.5.1
             env:
               TZ: Europe/Zurich
               # Graceful shutdown window inside the 60s pod

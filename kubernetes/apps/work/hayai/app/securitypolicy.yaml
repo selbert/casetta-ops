@@ -133,6 +133,8 @@ spec:
           uri: https://auth.hayai.ch/application/o/hayai/jwks/
         claimToHeaders:
           - {claim: hayai_tenant_id, header: X-Hayai-Tenant-Id}
+          - {claim: hayai_company_id, header: X-Hayai-Company-Id}
+          - {claim: hayai_environment, header: X-Hayai-Environment}
           - {claim: sub, header: X-Hayai-Credential-Id}
           - {claim: sub, header: x-auth-subject}
           - {claim: hayai_scopes, header: X-Hayai-Scopes}
@@ -265,6 +267,8 @@ spec:
           uri: https://auth.hayai.ch/application/o/hayai-api/jwks/
         claimToHeaders:
           - {claim: hayai_tenant_id, header: X-Hayai-Tenant-Id}
+          - {claim: hayai_company_id, header: X-Hayai-Company-Id}
+          - {claim: hayai_environment, header: X-Hayai-Environment}
           - {claim: sub, header: X-Hayai-Credential-Id}
           - {claim: sub, header: x-auth-subject}
           - {claim: hayai_scopes, header: X-Hayai-Scopes}

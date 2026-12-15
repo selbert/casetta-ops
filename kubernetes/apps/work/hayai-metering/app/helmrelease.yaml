@@ -256,6 +256,10 @@ spec:
               - path:
                   type: PathPrefix
                   value: /oauth2
+            # Split across two filters: Gateway API caps each
+            # requestHeaderModifier remove list at 16 entries
+            # (app-template schema enforces it); the full strip
+            # list is longer than that.
             filters: &strip-all-identity
               - type: RequestHeaderModifier
                 requestHeaderModifier:
@@ -270,6 +274,15 @@ spec:
                     - X-Hayai-Customer-Name
                     - X-Hayai-Customer-Username
                     - X-Hayai-Customer-Tenant-Id
+              - type: RequestHeaderModifier
+                requestHeaderModifier:
+                  remove:
+                    - X-Hayai-Customer-Tenant-Ids
+                    - X-Hayai-Customer-Company-Id
+                    - X-Hayai-Customer-Environment
+                    - X-Hayai-Tenant-Id
+                    - X-Hayai-Company-Id
+                    - X-Hayai-Environment
                     - X-Hayai-Customer-Groups
                     - X-Hayai-Gateway-Assertion
                     - X-Admin-Token
@@ -304,6 +317,12 @@ spec:
                     - X-Hayai-Customer-Name
                     - X-Hayai-Customer-Username
                     - X-Hayai-Customer-Tenant-Id
+                    - X-Hayai-Customer-Tenant-Ids
+                    - X-Hayai-Customer-Company-Id
+                    - X-Hayai-Customer-Environment
+                    - X-Hayai-Tenant-Id
+                    - X-Hayai-Company-Id
+                    - X-Hayai-Environment
                     - X-Hayai-Customer-Groups
                     - X-Admin-Token
                     - Authorization
@@ -403,6 +422,9 @@ spec:
                     - X-Hayai-Operator-Name
                     - X-Hayai-Operator-Username
                     - X-Hayai-Operator-Groups
+                    - X-Hayai-Tenant-Id
+                    - X-Hayai-Company-Id
+                    - X-Hayai-Environment
                     - X-Admin-Token
                     - Authorization
               - type: ExtensionRef
@@ -471,6 +493,8 @@ spec:
               # not ride along. Authorization is stripped because
               # reporter auth is the body signature, not a Bearer
               # token.
+              # Split across two filters (16-entry cap per
+              # requestHeaderModifier remove list, see above).
               - type: RequestHeaderModifier
                 requestHeaderModifier:
                   remove:
@@ -484,6 +508,15 @@ spec:
                     - X-Hayai-Customer-Name
                     - X-Hayai-Customer-Username
                     - X-Hayai-Customer-Tenant-Id
+                    - X-Hayai-Customer-Tenant-Ids
+              - type: RequestHeaderModifier
+                requestHeaderModifier:
+                  remove:
+                    - X-Hayai-Customer-Company-Id
+                    - X-Hayai-Customer-Environment
+                    - X-Hayai-Tenant-Id
+                    - X-Hayai-Company-Id
+                    - X-Hayai-Environment
                     - X-Hayai-Customer-Groups
                     - X-Hayai-Gateway-Assertion
                     - X-Admin-Token

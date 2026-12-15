@@ -10,7 +10,7 @@ Three hostnames, one surface each, no overlap:
 | Hostname | Surface | Auth |
 |---|---|---|
 | `admin.hayai.ch` | Operator UI only (`/`, `/customers*`, `/billing*`, `/settings*`, `/oauth2*`) | Authentik OIDC, group `hayai-metering-admins` |
-| `portal.hayai.ch` | Public login/contact root (`GET /` only, no customer data) + customer console (`/console*`, `/oauth2*`) | Root public; console Authentik OIDC, groups `hayai-customer-admins` / `hayai-customer-viewers`, tenant from the verified `hayai_tenant_id` claim |
+| `portal.hayai.ch` | Public login/contact root (`GET /` only, no customer data) + customer console (`/console*`, `/oauth2*`) | Root public; console Authentik OIDC, groups `hayai-customer-admins` / `hayai-customer-viewers`, tenants/company/environment from verified `hayai_tenant_ids`/`hayai_company_id`/`hayai_environment` claims |
 | `metering.hayai.ch` | Machine API only (three exact POST paths below) | Per-instance Ed25519 signature in the request body, verified by metering. No OIDC, no admin token, no UI |
 
 The machine paths, exactly as metering implements them
@@ -85,9 +85,13 @@ alerting plus the pod probes — do not add a health path
    `auth.hayai.ch`). The machine hostname needs **no**
    Authentik group, provider, application or scope mapping —
    do not create one; reporters authenticate by signature.
-3. Portal users carry the Authentik user attribute
-   `hayai_tenant_id` naming exactly one tenant. A person
-   serving two customer companies needs two identities.
+3. Portal users carry Authentik user attributes naming one
+   company and its environment tenants: `hayai_company_id`,
+   `hayai_tenant_ids` (list, e.g. dev+test+prod),
+   `hayai_environment` (environments covered) and
+   `hayai_tenant_id` (default tenant, must be in the list).
+   A person serving two companies needs two identities.
+   Full model: `../hayai/TENANT-ENVIRONMENT.md`.
 4. Customer-hosted Hayai instances that will report here are
    registered in metering (instance + tenant + public key via
    the internal admin API) and configured with
@@ -116,10 +120,22 @@ mapping, twice:
 - Name `Hayai portal`, scope name `hayai-portal`, expression:
 
   ```python
+  def _csv(value):
+      if isinstance(value, (list, tuple)):
+          items = [str(v).strip() for v in value]
+      else:
+          items = [v.strip() for v in str(value or "").split(",")]
+      return ",".join(sorted({v for v in items if v}))
+
+  attrs = request.user.attributes
+  tenant_ids = _csv(attrs.get("hayai_tenant_ids", "")) or attrs.get("hayai_tenant_id", "")
   return {
       "groups": [g.name for g in request.user.ak_groups.all()],
       "hayai_customer_groups": ",".join(sorted(g.name for g in request.user.ak_groups.all())),
-      "hayai_tenant_id": request.user.attributes.get("hayai_tenant_id", ""),
+      "hayai_tenant_id": attrs.get("hayai_tenant_id", ""),
+      "hayai_tenant_ids": tenant_ids,
+      "hayai_company_id": attrs.get("hayai_company_id", ""),
+      "hayai_environment": _csv(attrs.get("hayai_environment", "")),
   }
   ```
 

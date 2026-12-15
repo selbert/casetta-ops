@@ -129,6 +129,9 @@ spec:
           # from a path/query/form field. Missing/malformed
           # tenant fails closed in metering.
           - {claim: hayai_tenant_id, header: X-Hayai-Customer-Tenant-Id}
+          - {claim: hayai_tenant_ids, header: X-Hayai-Customer-Tenant-Ids}
+          - {claim: hayai_company_id, header: X-Hayai-Customer-Company-Id}
+          - {claim: hayai_environment, header: X-Hayai-Customer-Environment}
           - {claim: hayai_customer_groups, header: X-Hayai-Customer-Groups}
   authorization:
     defaultAction: Deny

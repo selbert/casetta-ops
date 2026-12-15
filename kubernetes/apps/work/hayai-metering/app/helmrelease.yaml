@@ -18,6 +18,17 @@ spec:
         # yet validated for concurrent replicas. Do not scale up.
         replicas: 1
         strategy: Recreate
+        annotations:
+          # Stakater Reloader: envFrom hayai-metering-secret is
+          # only read at startup, so restart the app when the
+          # ExternalSecret syncs a changed value (assertion/CSRF
+          # secrets, admin token, license keys). Deliberately
+          # NOT on the postgres controller below: it shares the
+          # same wholesale secret, and restarting Postgres on
+          # every metering field change would add downtime
+          # without applying a rotated POSTGRES_PASSWORD to the
+          # existing database anyway.
+          reloader.stakater.com/auto: "true"
         containers:
           app:
             image:

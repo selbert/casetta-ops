@@ -29,3 +29,19 @@ spec:
                 values: [envoy-external]
       ports:
         - {protocol: TCP, port: 8080}
+    # Prometheus scrape (internal-only metrics, 2026-12-15): only the
+    # Prometheus server pods in observability may reach the app port, for
+    # GET /q/metrics. /q/* has no HTTPRoute on app.hayai.ch, so metrics
+    # are never internet-facing; this rule is the sole in-cluster path
+    # besides envoy-external and does not admit forged identity headers
+    # (no gateway assertion secret in observability).
+    # VERIFY live label: kubectl -n observability get pods --show-labels
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - {protocol: TCP, port: 8080}

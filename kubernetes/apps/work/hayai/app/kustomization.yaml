@@ -8,3 +8,11 @@ resources:
   - ./externalsecret-oidc.yaml
   - ./securitypolicy.yaml
   - ./httproutefilter.yaml
+  - ./podmonitor.yaml
+  - ./grafanadashboard.yaml
+configMapGenerator:
+  - name: hayai-dashboard
+    files:
+      - hayai.json=./resources/hayai.json
+generatorOptions:
+  disableNameSuffixHash: true

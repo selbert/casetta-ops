@@ -47,6 +47,10 @@ spec:
           # existing database anyway.
           reloader.stakater.com/auto: "true"
         pod:
+          labels:
+            # Opt-in selector for the Prometheus PodMonitor
+            # (podmonitor.yaml); /q/metrics is internal-only.
+            hayai.ch/metrics: "true"
           # Zero-downtime rolling updates (2026-12-15): new pod must
           # pass readiness before an old pod is removed
           # (maxUnavailable: 0 below); preStop sleep lets Envoy

@@ -60,3 +60,19 @@ spec:
               app.kubernetes.io/name: hayai-metering
       ports:
         - {protocol: TCP, port: 5432}
+    # Prometheus scrape (internal-only metrics, 2026-12-15): only the
+    # Prometheus server pods in observability may reach the app port, for
+    # GET /q/metrics. /q/* is gateway-404 on admin/portal/metering
+    # hostnames, so metrics are never internet-facing. The podSelector
+    # above also covers Postgres pods; nothing listens on 8080 there and
+    # 5432 stays restricted to metering pods.
+    # VERIFY live label: kubectl -n observability get pods --show-labels
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - {protocol: TCP, port: 8080}

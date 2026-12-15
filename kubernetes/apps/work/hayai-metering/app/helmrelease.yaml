@@ -22,16 +22,16 @@ spec:
           app:
             image:
               repository: ghcr.io/selbert/hayai-metering
-              # Native image pinned to metering release 0.3.1.
-              # Fixes 0.3.0: admin license routes shadowed (404)
-              # and programmatic Flyway finding no migrations in
-              # the native image (empty schema); 0.3.1 uses Quarkus
-              # Flyway migrate-at-start. Verified publicly pullable
-              # from GHCR before this bump (digest
-              # sha256:2ca2ca3d80969e5ad0e21c15b1dd970a8bb2707299bcb207907afeeaeefa51c7).
-              # Never latest. Rollback: native-v0.3.0 (reintroduces
-              # both bugs; emergency only).
-              tag: native-v0.3.1
+              # Native image pinned to metering release 1.0.0
+              # (operator UI, customer portal, price plans).
+              # Verified publicly pullable from GHCR before this
+              # bump (digest
+              # sha256:dea183041f0496cde3baba9041a4ac1b82ac917baa56e7b3397dfb3830ee6f6b).
+              # Never latest. Rollback: native-v0.3.1 (note:
+              # Flyway V2-V4 apply on first 1.0.0 start; back up
+              # Postgres before merging, rollback after migration
+              # is unverified - prefer roll-forward).
+              tag: native-v1.0.0
             env:
               TZ: Europe/Zurich
               METERING_AUTHENTIK_MODE: disabled

@@ -46,7 +46,21 @@ spec:
               tag: native-v1.2.1
             env:
               TZ: Europe/Zurich
-              METERING_AUTHENTIK_MODE: disabled
+              # Authentik API-key provisioning enabled 2026-12-15
+              # after Thomas created the hayai-metering service
+              # account, its least-privilege provisioner role, an
+              # expiring API token and the hayai-api machine
+              # provider client ID in 1Password (fields
+              # METERING_AUTHENTIK_API_TOKEN /
+              # METERING_AUTHENTIK_OAUTH_CLIENT_ID, arriving via
+              # hayai-metering-secret envFrom below; never in git).
+              # Manual merge only (Authentik change), then run the
+              # provision/exchange/rotate/revoke smoke in
+              # hayai-metering docs/AUTHENTIK-PERMISSIONS-RUNBOOK.md.
+              # Rollback: set back to disabled (API-key operations
+              # fail closed 503, existing keys keep working until
+              # their app passwords expire or are revoked).
+              METERING_AUTHENTIK_MODE: http
               METERING_AUTHENTIK_BASE_URL: https://auth.hayai.ch
               # Postgres persistence + Quarkus Flyway
               # migrate-at-start are the fail-closed defaults:

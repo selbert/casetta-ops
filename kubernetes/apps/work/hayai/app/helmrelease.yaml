@@ -253,22 +253,22 @@ spec:
           - name: envoy-external
             namespace: network
         rules:
-          # /q management endpoints are not exposed externally.
+          # Only the two /q endpoints linked from the authenticated
+          # UI are exposed, as exact matches on this OIDC route.
+          # Every other /q path (including /q/metrics and health
+          # subpaths) falls through to the redirect below and is
+          # not exposed externally.
           - matches:
               - path:
-                  type: PathPrefix
-                  value: /q
-            filters:
-              - type: RequestRedirect
-                requestRedirect:
-                  path:
-                    type: ReplaceFullPath
-                    replaceFullPath: /
-                  statusCode: 302
-          - backendRefs:
+                  type: Exact
+                  value: /q/openapi
+              - path:
+                  type: Exact
+                  value: /q/health
+            backendRefs:
               - identifier: app
                 port: *port
-            filters:
+            filters: &uiStripFilters
               # UI route asserts no identity headers; strip any
               # client-supplied ones so they can never be trusted.
               # Exactly one RequestHeaderModifier per rule:
@@ -300,6 +300,21 @@ spec:
                     - X-Hayai-Actor-Email
                     - X-Hayai-Actor-Username
                     - x-auth-subject
+          - matches:
+              - path:
+                  type: PathPrefix
+                  value: /q
+            filters:
+              - type: RequestRedirect
+                requestRedirect:
+                  path:
+                    type: ReplaceFullPath
+                    replaceFullPath: /
+                  statusCode: 302
+          - backendRefs:
+              - identifier: app
+                port: *port
+            filters: *uiStripFilters
       browser-api:
         forceRename: hayai-browser-api
         annotations:

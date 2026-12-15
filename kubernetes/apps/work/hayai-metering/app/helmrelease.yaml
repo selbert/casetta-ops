@@ -310,6 +310,12 @@ spec:
                     - X-Hayai-Environment
                     - Authorization
             - name: operator
+              # API-key provisioning makes ~10 sequential Authentik
+              # calls; Envoy's default 15s route timeout cut it off
+              # mid-provision (Cloudflare 502 on POST .../api-keys).
+              timeouts:
+                request: 120s
+                backendRequest: 120s
               matches:
               - path:
                   type: Exact
@@ -533,6 +539,12 @@ spec:
                     - X-Hayai-Environment
                     - Authorization
             - name: console
+              # API-key provisioning makes ~10 sequential Authentik
+              # calls; Envoy's default 15s route timeout cut it off
+              # mid-provision (Cloudflare 502 on POST .../api-keys).
+              timeouts:
+                request: 120s
+                backendRequest: 120s
               matches:
               - path:
                   type: PathPrefix

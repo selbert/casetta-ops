@@ -89,15 +89,15 @@ spec:
           app:
             image:
               repository: ghcr.io/selbert/hayai-metering
-              # Native image pinned to metering release 1.7.0
-              # (relative redirects, shared admin/portal
-              # layout components, button/table spacing, on
-              # top of 1.6.0).
+              # Native image pinned to metering release 1.8.0
+              # (Prometheus metrics at internal-only
+              # /q/metrics and opt-in OpenTelemetry tracing,
+              # on top of 1.7.0).
               # Verified publicly pullable from GHCR before
               # this pin (digest
-              # sha256:f72dab192d093699fd97007e62b9553968101b7ea4687f918c06c4bb275f34b1).
-              # Never latest. Rollback: native-v1.6.0.
-              tag: native-v1.7.0
+              # sha256:a0e9c67990f7a4455cc2369afe8984e75362085c87c485b24154f2403b346973).
+              # Never latest. Rollback: native-v1.7.0.
+              tag: native-v1.8.0
             env:
               TZ: Europe/Zurich
               # Graceful shutdown window inside the 60s pod

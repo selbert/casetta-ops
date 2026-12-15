@@ -27,6 +27,12 @@ spec:
         password: file:///authentik-secret/postgres-password
     server:
       replicas: 1
+      deploymentAnnotations:
+        # Stakater Reloader: secret_key/postgres password are
+        # read from the mounted authentik-secret at startup;
+        # restart when the ExternalSecret syncs a change.
+        # (Also restarts on branding ConfigMap changes.)
+        reloader.stakater.com/auto: "true"
       volumes:
         - name: authentik-secret
           secret: {secretName: authentik-secret}
@@ -42,6 +48,12 @@ spec:
         limits: {memory: 1Gi}
     worker:
       replicas: 1
+      deploymentAnnotations:
+        # Stakater Reloader: secret_key/postgres password are
+        # read from the mounted authentik-secret at startup;
+        # restart when the ExternalSecret syncs a change.
+        # (Also restarts on branding ConfigMap changes.)
+        reloader.stakater.com/auto: "true"
       volumes:
         - name: authentik-secret
           secret: {secretName: authentik-secret}

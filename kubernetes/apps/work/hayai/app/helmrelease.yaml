@@ -37,10 +37,6 @@ spec:
           # today and covers future envFrom/mounted secrets.
           reloader.stakater.com/auto: "true"
         pod:
-          labels:
-            # Opt-in selector for the Prometheus PodMonitor
-            # (podmonitor.yaml); /q/metrics is internal-only.
-            hayai.ch/metrics: "true"
           # Zero-downtime rolling updates (2026-12-15): new pod must
           # pass readiness before an old pod is removed
           # (maxUnavailable: 0 below); preStop sleep lets Envoy
@@ -222,6 +218,18 @@ spec:
         ports:
           http:
             port: *port
+    # Prometheus scrape (internal-only metrics): app-template
+    # ServiceMonitor, same pattern as echo/brrpolice. Prometheus
+    # selects every ServiceMonitor cluster-wide; job comes from the
+    # service app.kubernetes.io/name label. /q/metrics is gateway-404
+    # on public hostnames; networkpolicy.yaml admits only Prometheus
+    # pods from observability to port 8080.
+    serviceMonitor:
+      app:
+        endpoints:
+          - port: http
+            path: /q/metrics
+            interval: 30s
     # Routes (app.hayai.ch only, envoy-external; see
     # securitypolicy.yaml for the auth contract):
     # - hayai-external: browser UI + OAuth callback/logout, OIDC.

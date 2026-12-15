@@ -10,4 +10,3 @@ resources:
   - ./securitypolicy.yaml
   - ./httproutefilter.yaml
   - ./backendtrafficpolicy.yaml
-  - ./podmonitor.yaml

@@ -78,18 +78,28 @@ spec:
               # (metering docs/OPERATOR-UI.md, docs/CUSTOMER-PORTAL.md).
               # Group names are explicit so a rename in Authentik
               # cannot silently change who metering admits. The
-              # gateway assertion + CSRF secrets arrive via
+              # gateway assertion secrets arrive via
               # hayai-metering-secret (1Password item hayai-metering,
-              # fields METERING_OPERATOR_GATEWAY_ASSERTION_SECRET,
-              # METERING_OPERATOR_CSRF_SECRET,
-              # METERING_PORTAL_GATEWAY_ASSERTION_SECRET,
-              # METERING_PORTAL_CSRF_SECRET -- four distinct values,
-              # no fallback to the admin token or to each other).
-              # Never put those values in git.
+              # fields METERING_OPERATOR_GATEWAY_ASSERTION_SECRET and
+              # METERING_PORTAL_GATEWAY_ASSERTION_SECRET -- distinct
+              # values, no fallback to the admin token or to each
+              # other). Form CSRF is the Quarkus framework
+              # double-submit check (hayai-metering PR #78); its
+              # token-signing key is the existing
+              # METERING_OPERATOR_CSRF_SECRET field, mapped to the
+              # framework env name below (value never in git).
+              # METERING_PORTAL_CSRF_SECRET is retired/unused and
+              # can be removed from 1Password after the framework
+              # release is deployed and smoked.
               METERING_OPERATOR_ADMIN_GROUP: hayai-metering-admins
               METERING_PORTAL_PUBLIC_HOST: portal.hayai.ch
               METERING_PORTAL_ADMIN_GROUP: hayai-customer-admins
               METERING_PORTAL_VIEWER_GROUP: hayai-customer-viewers
+              QUARKUS_REST_CSRF_TOKEN_SIGNATURE_KEY:
+                valueFrom:
+                  secretKeyRef:
+                    name: hayai-metering-secret
+                    key: METERING_OPERATOR_CSRF_SECRET
             envFrom:
               - secretRef:
                   name: hayai-metering-secret

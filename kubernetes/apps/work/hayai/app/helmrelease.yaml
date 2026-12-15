@@ -258,7 +258,13 @@ spec:
               # Exactly one RequestHeaderModifier per rule:
               # Gateway API validation rejects a repeated filter
               # type, and its remove list is capped at 16 entries.
-              # This deduplicated list has 13.
+              # This deduplicated list has 16 (the cap): the three
+              # X-Hayai-Actor-* display headers are stripped here
+              # too, so the UI route asserts no identity at all --
+              # actor name/email/username reach only the /api
+              # routes, where claimToHeaders asserts them. Adding
+              # another stripped header needs the rule+backendRef
+              # filter union (casetta #1118 pattern).
               - type: RequestHeaderModifier
                 requestHeaderModifier:
                   remove:
@@ -274,6 +280,9 @@ spec:
                     - X-Hayai-Issuer
                     - X-Hayai-Audience
                     - X-Hayai-Gateway-Assertion
+                    - X-Hayai-Actor-Name
+                    - X-Hayai-Actor-Email
+                    - X-Hayai-Actor-Username
                     - x-auth-subject
       browser-api:
         forceRename: hayai-browser-api

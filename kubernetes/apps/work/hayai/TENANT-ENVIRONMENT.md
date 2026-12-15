@@ -29,9 +29,23 @@ the existing `hayai:*` mappings.
 
 | Surface | Claims (scalar) | Gateway headers |
 |---|---|---|
-| Hayai browser (`hayai`) | `hayai_tenant_id`, `hayai_company_id`, `hayai_environment`, `hayai_scopes` | `X-Hayai-Tenant-Id`, `X-Hayai-Company-Id`, `X-Hayai-Environment`, `X-Hayai-Scopes` |
+| Hayai browser (`hayai`) | `hayai_tenant_id`, `hayai_company_id`, `hayai_environment`, `hayai_scopes`, `name`, `email`, `preferred_username` | `X-Hayai-Tenant-Id`, `X-Hayai-Company-Id`, `X-Hayai-Environment`, `X-Hayai-Scopes`, `X-Hayai-Actor-Name`, `X-Hayai-Actor-Email`, `X-Hayai-Actor-Username` |
 | Hayai machine (`hayai-api`) | same + `aud=https://app.hayai.ch/api` | same |
 | Portal (`hayai-portal`) | `hayai_tenant_id` (legacy/default), `hayai_tenant_ids` (comma list), `hayai_company_id`, `hayai_environment` (comma list of the tenants' environments), `hayai_customer_groups`, `groups` | `X-Hayai-Customer-Tenant-Id`, `X-Hayai-Customer-Tenant-Ids`, `X-Hayai-Customer-Company-Id`, `X-Hayai-Customer-Environment`, `X-Hayai-Customer-Groups` |
+
+The `name`/`email`/`preferred_username` claims are the standard
+OIDC actor identity: Hayai logs/UI show the resolved
+name → email → username as `actor`, never the `sub` hash (which
+stays the internal credential-binding id in
+`X-Hayai-Credential-Id`). They are display-only and fail safe to
+`actor=-` when absent/malformed, so they must never gate access —
+but they must actually be emitted: the browser route already
+requests the `profile`+`email` scopes; the machine provider must
+also grant `profile`/`email` (or otherwise emit
+`preferred_username` for service accounts, which may have no
+display name/email). Verify in real browser + machine tokens
+before merging the gateway change; a token without them still
+converts, it just logs `actor=-`.
 
 Header trust rules (implemented in the two `helmrelease.yaml`
 route filters): a header is only ever *asserted* by
@@ -185,3 +199,9 @@ providers, as today.
   signature).
 - Logout still works on app/portal/admin (browser `aud`
   untouched by the new claims).
+- Actor attribution: a browser conversion logs
+  `actor="<name or email or username>"` and a machine conversion
+  logs the service account's name/username — never a `sub` hash;
+  a forged `X-Hayai-Actor-Name` header (browser, machine, and UI
+  routes) never changes the logged actor (asserted routes:
+  gateway value wins; UI route: stripped).

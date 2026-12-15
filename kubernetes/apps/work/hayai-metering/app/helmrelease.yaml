@@ -33,20 +33,21 @@ spec:
           app:
             image:
               repository: ghcr.io/selbert/hayai-metering
-              # Native image pinned to metering release 1.3.0
-              # (admin-UI-configurable rate limits and audit
-              # retention with A/A defaults #65, Flyway V6,
-              # portal SaaS/on-premise instructions #67, plus
-              # 1.2.x operator UI, public portal root,
-              # /console customer console and price plans).
+              # Native image pinned to metering release 1.4.0
+              # (tenant dev/test/prod environment profiles
+              # #69 with Flyway V7, branded favicon #70,
+              # logo home links #71, operator API-key
+              # create/rotate/revoke UI #73, plus 1.3.0
+              # admin-UI-configurable limits/audit retention
+              # and portal instructions).
               # Verified publicly pullable from GHCR before
               # this pin (digest
-              # sha256:76ff649910d881941d862fa9881f73892c9b69be447e9b80adf01ecb6f894048).
-              # Never latest. Rollback: native-v1.2.1, but
-              # assess Flyway V6 first (limits tables/settings
-              # added by 1.3.0; do not assume a plain image
-              # revert is schema-safe).
-              tag: native-v1.3.0
+              # sha256:f3e3946d30b4577d42ad3db7cf21e7e762358af7ceae529ea68790fb458db32f).
+              # Never latest. Rollback: native-v1.3.0, but
+              # assess Flyway V7 first (tenant environment
+              # profile columns/index added by 1.4.0; do not
+              # assume a plain image revert is schema-safe).
+              tag: native-v1.4.0
             env:
               TZ: Europe/Zurich
               # Authentik API-key provisioning enabled 2026-12-15

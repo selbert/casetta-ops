@@ -243,9 +243,13 @@ spec:
                   remove:
                     - X-Hayai-Operator-Id
                     - X-Hayai-Operator-Email
+                    - X-Hayai-Operator-Name
+                    - X-Hayai-Operator-Username
                     - X-Hayai-Operator-Groups
                     - X-Hayai-Customer-Id
                     - X-Hayai-Customer-Email
+                    - X-Hayai-Customer-Name
+                    - X-Hayai-Customer-Username
                     - X-Hayai-Customer-Tenant-Id
                     - X-Hayai-Customer-Groups
                     - X-Hayai-Gateway-Assertion
@@ -268,6 +272,8 @@ spec:
                   remove:
                     - X-Hayai-Customer-Id
                     - X-Hayai-Customer-Email
+                    - X-Hayai-Customer-Name
+                    - X-Hayai-Customer-Username
                     - X-Hayai-Customer-Tenant-Id
                     - X-Hayai-Customer-Groups
                     - X-Admin-Token
@@ -340,6 +346,8 @@ spec:
                   remove:
                     - X-Hayai-Operator-Id
                     - X-Hayai-Operator-Email
+                    - X-Hayai-Operator-Name
+                    - X-Hayai-Operator-Username
                     - X-Hayai-Operator-Groups
                     - X-Admin-Token
                     - Authorization
@@ -414,9 +422,13 @@ spec:
                   remove:
                     - X-Hayai-Operator-Id
                     - X-Hayai-Operator-Email
+                    - X-Hayai-Operator-Name
+                    - X-Hayai-Operator-Username
                     - X-Hayai-Operator-Groups
                     - X-Hayai-Customer-Id
                     - X-Hayai-Customer-Email
+                    - X-Hayai-Customer-Name
+                    - X-Hayai-Customer-Username
                     - X-Hayai-Customer-Tenant-Id
                     - X-Hayai-Customer-Groups
                     - X-Hayai-Gateway-Assertion

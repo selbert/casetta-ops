@@ -192,7 +192,12 @@ the admin token or each other):
 - `METERING_OPERATOR_GATEWAY_ASSERTION_SECRET`
 - `METERING_OPERATOR_CSRF_SECRET`
 - `METERING_PORTAL_GATEWAY_ASSERTION_SECRET`
-- `METERING_PORTAL_CSRF_SECRET`
+- `METERING_PORTAL_CSRF_SECRET` (retired since the Quarkus
+  framework CSRF migration, hayai-metering PR #78: unused,
+  remove after deployment smoke; `METERING_OPERATOR_CSRF_SECRET`
+  is mapped in `app/helmrelease.yaml` to
+  `QUARKUS_REST_CSRF_TOKEN_SIGNATURE_KEY`, the framework CSRF
+  token-signing key)
 
 Create two gateway-only items, field `CLIENT_SECRET` = the
 Authentik provider client secret:

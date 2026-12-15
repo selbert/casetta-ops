@@ -74,6 +74,8 @@ spec:
         claimToHeaders:
           - {claim: sub, header: X-Hayai-Operator-Id}
           - {claim: email, header: X-Hayai-Operator-Email}
+          - {claim: name, header: X-Hayai-Operator-Name}
+          - {claim: preferred_username, header: X-Hayai-Operator-Username}
           - {claim: hayai_operator_groups, header: X-Hayai-Operator-Groups}
   authorization:
     defaultAction: Deny
@@ -120,6 +122,8 @@ spec:
         claimToHeaders:
           - {claim: sub, header: X-Hayai-Customer-Id}
           - {claim: email, header: X-Hayai-Customer-Email}
+          - {claim: name, header: X-Hayai-Customer-Name}
+          - {claim: preferred_username, header: X-Hayai-Customer-Username}
           # Tenant comes only from this verified scalar claim
           # (Authentik user attribute hayai_tenant_id), never
           # from a path/query/form field. Missing/malformed

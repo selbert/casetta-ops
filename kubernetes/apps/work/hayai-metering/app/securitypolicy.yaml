@@ -16,12 +16,10 @@
 # in addition to the groups array used by the authorization
 # rules below. Exact Authentik setup: ../EXPOSURE.md.
 #
-# REPLACE-ME-AUTHENTIK-CLIENT-ID (twice per policy: oidc.clientID
-# and jwt audiences) must be replaced with the real client ID
-# after Thomas creates the Authentik providers. Client IDs are
-# not secrets; client secrets live only in 1Password
-# (externalsecret-oidc.yaml). Do not merge with placeholders:
-# the policies would fail closed and both surfaces stay down.
+# Client IDs below (twice per policy: oidc.clientID and jwt
+# audiences) are the real Authentik provider client IDs, filled
+# in 2026-12-15. Client IDs are not secrets; client secrets live
+# only in 1Password (externalsecret-oidc.yaml).
 #
 # jwt.optional: a first, unauthenticated hit has no ID-token
 # cookie and must reach the OIDC login redirect instead of a
@@ -42,7 +40,7 @@ spec:
   oidc:
     provider:
       issuer: https://auth.hayai.ch/application/o/hayai-metering-operator/
-    clientID: REPLACE-ME-AUTHENTIK-CLIENT-ID
+    clientID: pkc8RuiOVXLEMHuXFhjxc8ODT6Y9mnl0kAZfGCFE
     clientSecret: {name: hayai-metering-operator-oidc-secret}
     redirectURL: https://admin.hayai.ch/oauth2/callback
     logoutPath: /oauth2/logout
@@ -61,7 +59,7 @@ spec:
     providers:
       - name: authentik-operator
         issuer: https://auth.hayai.ch/application/o/hayai-metering-operator/
-        audiences: [REPLACE-ME-AUTHENTIK-CLIENT-ID]
+        audiences: [pkc8RuiOVXLEMHuXFhjxc8ODT6Y9mnl0kAZfGCFE]
         remoteJWKS:
           uri: https://auth.hayai.ch/application/o/hayai-metering-operator/jwks/
         extractFrom:
@@ -93,7 +91,7 @@ spec:
   oidc:
     provider:
       issuer: https://auth.hayai.ch/application/o/hayai-portal/
-    clientID: REPLACE-ME-AUTHENTIK-CLIENT-ID
+    clientID: 8q9I41lD1hWMbGoEvngB3w6NuhEnwwZhx19OpsAs
     clientSecret: {name: hayai-portal-oidc-secret}
     redirectURL: https://portal.hayai.ch/oauth2/callback
     logoutPath: /oauth2/logout
@@ -106,7 +104,7 @@ spec:
     providers:
       - name: authentik-portal
         issuer: https://auth.hayai.ch/application/o/hayai-portal/
-        audiences: [REPLACE-ME-AUTHENTIK-CLIENT-ID]
+        audiences: [8q9I41lD1hWMbGoEvngB3w6NuhEnwwZhx19OpsAs]
         remoteJWKS:
           uri: https://auth.hayai.ch/application/o/hayai-portal/jwks/
         extractFrom:

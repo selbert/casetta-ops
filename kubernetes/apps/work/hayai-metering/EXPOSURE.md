@@ -146,11 +146,11 @@ strict redirect URI matching.
 | Logout URI | `https://admin.hayai.ch/oauth2/logout` | `https://portal.hayai.ch/oauth2/logout` |
 | Application policy binding | group `hayai-metering-admins` only | groups `hayai-customer-admins`, `hayai-customer-viewers` |
 
-Then replace `REPLACE-ME-AUTHENTIK-CLIENT-ID` in
+The providers' client IDs are filled into
 `app/securitypolicy.yaml` (twice per policy: `oidc.clientID`
-and JWT `audiences`) with each provider's client ID. Client
-IDs are not secrets and belong in git, like the existing
-Hayai one. There is no third provider for `metering.hayai.ch`.
+and JWT `audiences`), done 2026-12-15. Client IDs are not
+secrets and belong in git, like the existing Hayai one. There
+is no third provider for `metering.hayai.ch`.
 
 ## Manual step 3: 1Password (vault Kubernetes, no values in git)
 

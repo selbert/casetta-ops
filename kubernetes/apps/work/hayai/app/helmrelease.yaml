@@ -56,6 +56,8 @@ spec:
               APP_TENANCY_TENANT_IDS: hayai-operator-prod,hayai-demo
               APP_TENANCY_TENANT_HAYAI_OPERATOR_PROD_ALLOW_ANY_CREDENTIAL: "true"
               APP_TENANCY_TENANT_HAYAI_OPERATOR_PROD_SCOPES: detect,validate,parse,convert
+              APP_TENANCY_TENANT_HAYAI_OPERATOR_PROD_ENVIRONMENT: prod
+              APP_TENANCY_TENANT_HAYAI_OPERATOR_PROD_COMPANY_ID: hayai
               # Demo tenant: browser-only orca demo user
               # (hayai_tenant_id=hayai-demo, hayai-users login group,
               # no admin). All four operation scopes so the demo
@@ -76,6 +78,8 @@ spec:
               # bytes-per-minute must be >= the 32 MiB payload cap.
               APP_TENANCY_TENANT_HAYAI_DEMO_ALLOW_ANY_CREDENTIAL: "true"
               APP_TENANCY_TENANT_HAYAI_DEMO_SCOPES: detect,validate,parse,convert
+              APP_TENANCY_TENANT_HAYAI_DEMO_ENVIRONMENT: test
+              APP_TENANCY_TENANT_HAYAI_DEMO_COMPANY_ID: hayai
               APP_TENANCY_TENANT_HAYAI_DEMO_REQUESTS_PER_MINUTE: "30"
               APP_TENANCY_TENANT_HAYAI_DEMO_MAX_CONCURRENT: "2"
               APP_TENANCY_TENANT_HAYAI_DEMO_BYTES_PER_MINUTE: "33554432"

@@ -40,6 +40,9 @@ spec:
   oidc:
     provider:
       issuer: https://auth.hayai.ch/application/o/hayai-metering-operator/
+      # RP-initiated logout: logoutPath alone only clears Envoy
+      # cookies and Authentik SSO silently re-authenticates.
+      endSessionEndpoint: https://auth.hayai.ch/application/o/hayai-metering-operator/end-session/
     clientID: pkc8RuiOVXLEMHuXFhjxc8ODT6Y9mnl0kAZfGCFE
     clientSecret: {name: hayai-metering-operator-oidc-secret}
     redirectURL: https://admin.hayai.ch/oauth2/callback
@@ -91,6 +94,7 @@ spec:
   oidc:
     provider:
       issuer: https://auth.hayai.ch/application/o/hayai-portal/
+      endSessionEndpoint: https://auth.hayai.ch/application/o/hayai-portal/end-session/
     clientID: 8q9I41lD1hWMbGoEvngB3w6NuhEnwwZhx19OpsAs
     clientSecret: {name: hayai-portal-oidc-secret}
     redirectURL: https://portal.hayai.ch/oauth2/callback

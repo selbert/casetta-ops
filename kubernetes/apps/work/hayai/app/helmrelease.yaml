@@ -19,8 +19,8 @@ spec:
               repository: ghcr.io/selbert/hayai
               # Native image. Pin to native-vX.Y.Z for reproducible deploys;
               # Renovate can bump the pinned tag.
-              # Rollback: ghcr.io/selbert/hayai:native-v3.0.0.
-              tag: native-v3.1.0
+              # Rollback: ghcr.io/selbert/hayai:native-v3.2.0.
+              tag: native-v3.2.1
             env:
               TZ: Europe/Zurich
               # Tenancy enforce, direct (no real users yet). The app
@@ -36,14 +36,15 @@ spec:
               # machine tenants bind credential-ids instead of
               # allow-any-credential.
               APP_TENANCY_MODE: enforce
-              APP_TENANCY_EXPECTED_AUDIENCE: https://app.hayai.ch/api
-              # Provider split: browser aud=client_id, machine
-              # aud=API. Requires Hayai plural-audiences support;
-              # do not merge/deploy before that image is pinned.
-              APP_TENANCY_EXPECTED_AUDIENCES: 2vakDhzZH5h1qSv8Dz9jm841EGvIw40fxhgf7g80,https://app.hayai.ch/api
-              # Provider split: browser issuer hayai, dedicated
-              # machine issuer hayai-api. No other issuer is trusted.
-              APP_TENANCY_TRUSTED_ISSUERS: https://auth.hayai.ch/application/o/hayai/,https://auth.hayai.ch/application/o/hayai-api/
+              # No APP_TENANCY_TRUSTED_ISSUERS / EXPECTED_AUDIENCE(S):
+              # token validation (signature, iss, aud, expiry) is the
+              # gateway's job -- the jwt providers in
+              # securitypolicy.yaml keep their issuer/audiences -- and
+              # Hayai with selbert/hayai#249 needs no issuer/audience
+              # knowledge, so the gateway no longer asserts
+              # X-Hayai-Issuer/-Audience either. BLOCKED until the
+              # pinned image above includes #249: on an older image
+              # enforce refuses startup without issuers/audiences.
               APP_TENANCY_TENANT_IDS: hayai-operator-prod,hayai-demo
               APP_TENANCY_TENANT_HAYAI_OPERATOR_PROD_ALLOW_ANY_CREDENTIAL: "true"
               APP_TENANCY_TENANT_HAYAI_OPERATOR_PROD_SCOPES: detect,validate,parse,convert
@@ -201,13 +202,17 @@ spec:
               - identifier: app
                 port: *port
             filters:
-              # Asserted X-Hayai-* headers are owned by the JWT
-              # claimToHeaders mapping (client values stripped by
-              # the JWT filter); only the unasserted gateway
-              # assertion header is removed here.
+              # Asserted tenant/credential/scopes headers are owned
+              # by the JWT claimToHeaders mapping (client values
+              # stripped by the JWT filter). Issuer/audience are no
+              # longer asserted, so strip client-supplied copies
+              # here together with the unasserted gateway-assertion
+              # header; none of the three may reach the app.
               - type: RequestHeaderModifier
                 requestHeaderModifier:
                   remove:
+                    - X-Hayai-Issuer
+                    - X-Hayai-Audience
                     - X-Hayai-Gateway-Assertion
       api:
         forceRename: hayai-api
@@ -229,9 +234,14 @@ spec:
               - identifier: app
                 port: *port
             filters:
+              # Same strip as browser-api above: issuer/audience are
+              # validated by the gateway JWT provider, never asserted
+              # to the app, and client copies must not pass through.
               - type: RequestHeaderModifier
                 requestHeaderModifier:
                   remove:
+                    - X-Hayai-Issuer
+                    - X-Hayai-Audience
                     - X-Hayai-Gateway-Assertion
       api-anonymous:
         forceRename: hayai-api-anonymous

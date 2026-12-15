@@ -27,10 +27,9 @@ spec:
               # customer console, price plans). Pinned in this
               # exposure PR because the routes below require
               # /console; 1.0.0 on main still has the old
-              # /portal path. Verify native-v1.2.0 is publicly
-              # pullable from GHCR (and record its digest here)
-              # before merging this PR -- the tag existed before
-              # the tag-CI images were pushed.
+              # /portal path. Verified publicly pullable from
+              # GHCR before this pin (digest
+              # sha256:4823a96ff74c21d5a3c40de0e4fdf6667e69acb6f202a5227ead8cd83f80ee38).
               # Never latest. Rollback: native-v1.0.0 (loses
               # /console and the public portal root; Flyway is
               # already at V5 from the 1.0.0 deployment).

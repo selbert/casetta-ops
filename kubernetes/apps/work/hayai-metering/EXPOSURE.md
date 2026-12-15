@@ -69,13 +69,11 @@ alerting plus the pod probes — do not add a health path
    root and `/console` customer console is released **and
    pinned in this PR** (`native-v1.2.0` in
    `app/helmrelease.yaml`; main still pins 1.0.0 with the old
-   `/portal` path). Before merging, verify `native-v1.2.0`
-   is publicly pullable from GHCR, record its digest in the
-   helmrelease comment, and smoke the deployed pod (health,
+   `/portal` path). `native-v1.2.0` verified publicly
+   pullable from GHCR (digest recorded in the helmrelease
+   comment); smoke the deployed pod after merge (health,
    Flyway, signing-key chain mode, anonymous `/console` 401,
-   `/portal` 404). Merging this PR before the image exists
-   exposes login pages in front of a backend without the
-   UI/portal routes. Note the machine endpoints
+   `/portal` 404). Note the machine endpoints
    already exist in 0.3.1: if `metering.hayai.ch` is needed
    before the UI/portal image, split the machine route +
    tunnel ingress into its own PR instead of merging this one
@@ -193,9 +191,9 @@ before smoke tests.
 
 ## Merge order
 
-1. Metering 1.2.0 image pullable from GHCR (digest recorded
-   in `app/helmrelease.yaml`); the pin rides in this PR, so
-   pod health is verified in the post-merge smoke below.
+1. Metering 1.2.0 pinned in this PR, image verified
+   pullable from GHCR; pod health verified in the
+   post-merge smoke below.
 2. Authentik steps 1-2, client IDs filled into this PR.
 3. 1Password step 3 (ExternalSecrets sync green after merge;
    before merge they do not exist yet, so check the fields are

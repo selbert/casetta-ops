@@ -265,6 +265,16 @@ spec:
               - path:
                   type: PathPrefix
                   value: /customers
+              # Operator price plans (/billing/price-plans) and
+              # rate-limit/audit-retention settings (/settings):
+              # same operator-only OIDC SecurityPolicy, filters
+              # and gateway assertion as /customers.
+              - path:
+                  type: PathPrefix
+                  value: /billing
+              - path:
+                  type: PathPrefix
+                  value: /settings
             filters:
               - type: RequestHeaderModifier
                 requestHeaderModifier:

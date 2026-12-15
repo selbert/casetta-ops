@@ -13,3 +13,20 @@ spec:
     namespace: flux-system
   targetNamespace: work
   wait: false
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: hayai-dashboard
+spec:
+  dependsOn:
+    - name: hayai
+  interval: 1h
+  path: ./kubernetes/apps/work/hayai/dashboard
+  prune: true
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+    namespace: flux-system
+  targetNamespace: work
+  wait: false

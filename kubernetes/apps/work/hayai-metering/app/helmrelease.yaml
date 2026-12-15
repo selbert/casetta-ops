@@ -283,6 +283,10 @@ spec:
     # pods from observability to port 8080.
     serviceMonitor:
       app:
+        # Two services exist (app + postgres), so the chart cannot infer
+        # which one to monitor: reference the app service identifier.
+        service:
+          identifier: app
         endpoints:
           - port: http
             path: /q/metrics

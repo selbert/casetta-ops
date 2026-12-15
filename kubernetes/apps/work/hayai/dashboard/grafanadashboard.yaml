@@ -1,0 +1,23 @@
+---
+# Hayai + metering dashboard (2026-12-15), following the casetta
+# grafana-operator convention: instanceSelector dashboards=grafana,
+# DS_PROMETHEUS input, dashboard JSON from a kustomize-generated
+# ConfigMap (see kustomization.yaml configMapGenerator +
+# disableNameSuffixHash, same pattern as gatus-sidecar). Grafana itself
+# is internal-only (envoy-internal), so traffic volume stays private.
+# yaml-language-server: $schema=https://kubernetes-schemas.pages.dev/grafana.integreatly.org/grafanadashboard_v1beta1.json
+apiVersion: grafana.integreatly.org/v1beta1
+kind: GrafanaDashboard
+metadata:
+  name: hayai
+spec:
+  allowCrossNamespaceImport: true
+  instanceSelector:
+    matchLabels:
+      dashboards: grafana
+  datasources:
+    - datasourceName: prometheus
+      inputName: DS_PROMETHEUS
+  configMapRef:
+    name: hayai-dashboard
+    key: hayai.json

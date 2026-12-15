@@ -13,6 +13,14 @@ spec:
     controllers:
       hayai:
         strategy: RollingUpdate
+        annotations:
+          # Stakater Reloader: restart when a referenced
+          # Secret/ConfigMap changes (same convention as the
+          # other app-template apps). Hayai currently consumes
+          # no Secret directly -- OIDC client secret is read by
+          # Envoy, which watches it itself -- so this is inert
+          # today and covers future envFrom/mounted secrets.
+          reloader.stakater.com/auto: "true"
         containers:
           app:
             image:

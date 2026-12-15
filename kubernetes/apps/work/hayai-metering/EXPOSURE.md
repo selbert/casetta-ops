@@ -145,6 +145,21 @@ strict redirect URI matching.
 | Redirect URI | `https://admin.hayai.ch/oauth2/callback` | `https://portal.hayai.ch/oauth2/callback` |
 | Logout URI | `https://admin.hayai.ch/oauth2/logout` | `https://portal.hayai.ch/oauth2/logout` |
 | Application policy binding | group `hayai-metering-admins` only | groups `hayai-customer-admins`, `hayai-customer-viewers` |
+| Invalidation flow | `default-invalidation-flow` | `default-invalidation-flow` |
+
+**Invalidation flow is load-bearing for logout.** A new
+provider defaults to `default-provider-invalidation-flow`,
+which ends only that application's session and deliberately
+keeps the Authentik SSO session alive (no User Logout stage).
+With it, `/oauth2/logout` clears the Envoy cookies, shows the
+Authentik logout screen, redirects back — and Authentik
+silently re-authenticates, so the UI reopens without a login
+prompt (observed on admin.hayai.ch 2026-12-15). Select
+`default-invalidation-flow` under **Advanced flow settings →
+Invalidation Flow** on both providers so logout also ends the
+Authentik session. Side effect, intended: the next login on
+any Hayai surface asks for credentials again; existing Envoy
+sessions on other hostnames keep working until they expire.
 
 The providers' client IDs are filled into
 `app/securitypolicy.yaml` (twice per policy: `oidc.clientID`
@@ -232,8 +247,10 @@ Browser surfaces:
   `X-Hayai-Customer-*` and `X-Hayai-Gateway-Assertion` headers
   (no session, and with a non-privileged session) never yields
   operator/portal access; gateway-set values win.
-- Logout via `/oauth2/logout` on each hostname ends that
-  surface's session without affecting the other.
+- Logout via `/oauth2/logout` on each hostname shows the
+  Authentik logout screen and afterwards the surface asks for
+  credentials again (no silent re-login); this requires the
+  provider invalidation flow above.
 
 Machine surface (`metering.hayai.ch`):
 

@@ -42,6 +42,10 @@ spec:
       issuer: https://auth.hayai.ch/application/o/hayai-metering-operator/
       # RP-initiated logout: logoutPath alone only clears Envoy
       # cookies and Authentik SSO silently re-authenticates.
+      # This alone is not enough: the Authentik provider must
+      # also use default-invalidation-flow, otherwise its
+      # invalidation flow keeps the SSO session alive and the
+      # redirect back silently re-authenticates (../EXPOSURE.md).
       endSessionEndpoint: https://auth.hayai.ch/application/o/hayai-metering-operator/end-session/
     clientID: pkc8RuiOVXLEMHuXFhjxc8ODT6Y9mnl0kAZfGCFE
     clientSecret: {name: hayai-metering-operator-oidc-secret}

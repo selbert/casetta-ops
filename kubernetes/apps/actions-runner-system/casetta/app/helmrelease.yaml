@@ -23,10 +23,11 @@ spec:
     controllerServiceAccount:
       namespace: actions-runner-system
       name: arc-controller-gha-rs-controller
-    # Ephemeral runners; one kept warm so jobs do not wait for pod start
-    # and image pull. Cap concurrency for home hardware.
-    minRunners: 1
-    maxRunners: 3
+    # Ephemeral runners; none kept warm and concurrency capped at 2 after
+    # cluster overcommit alerts (2026-12-14). Realistic requests below
+    # (runner 1500m/3Gi + DinD 2500m/7Gi) stay unchanged.
+    minRunners: 0
+    maxRunners: 2
     # Docker-in-Docker, explicit template instead of `containerMode: dind`:
     # mmr CI builds images (buildx) and runs the Quarkus native container
     # build, so a privileged docker sidecar is required (that is why the

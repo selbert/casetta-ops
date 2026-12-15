@@ -89,15 +89,15 @@ spec:
           app:
             image:
               repository: ghcr.io/selbert/hayai-metering
-              # Native image pinned to metering release 1.5.1
-              # (includes the Authentik app-password token
-              # PATCH owner fix for API-key provisioning,
-              # on top of 1.5.0).
+              # Native image pinned to metering release 1.6.0
+              # (typed usage responses, API-key revoke
+              # feedback/redirect, logo links, API-keys table
+              # layout and breadcrumbs, on top of 1.5.1).
               # Verified publicly pullable from GHCR before
               # this pin (digest
-              # sha256:87458d0499026b7b6d6c62a54e99a8d57c0ca0c487fc0fb0d2d505de81f212b8).
-              # Never latest. Rollback: native-v1.5.0.
-              tag: native-v1.5.1
+              # sha256:9d16c53a9b8a3ecf6a51327a882cf3e315ce9adbc82c4f08156200f5d07b1663).
+              # Never latest. Rollback: native-v1.5.1.
+              tag: native-v1.6.0
             env:
               TZ: Europe/Zurich
               # Graceful shutdown window inside the 60s pod

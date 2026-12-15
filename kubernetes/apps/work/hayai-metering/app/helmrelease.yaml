@@ -215,6 +215,9 @@ spec:
     #   implements are routed (usage/boundary
     #   UsageEventsResource, licensing/boundary
     #   LicensesResource in hayai-metering).
+    # Sole exception: GET /favicon.svg (branded icon, no data) is
+    # routed publicly on admin/portal so the browser tab icon
+    # loads before/without login; identity headers stripped.
     # No other path is routed on any of the three hostnames:
     # /api/v1/admin/*, /q/* and the other surfaces' paths get a
     # gateway 404 everywhere; the admin JSON API stays
@@ -314,6 +317,27 @@ spec:
             backendRefs:
               - identifier: app
                 port: *port
+      operator-favicon:
+        forceRename: hayai-metering-operator-favicon
+        hostnames:
+          - "admin.hayai.ch"
+        parentRefs:
+          - name: envoy-external
+            namespace: network
+        rules:
+          # Public branded icon only (separate HTTPRoute so the
+          # operator SecurityPolicy cannot gate it to a login
+          # redirect, which browsers discard as an icon).
+          - name: favicon
+            matches:
+              - path:
+                  type: Exact
+                  value: /favicon.svg
+                method: GET
+            filters: *strip-all-identity
+            backendRefs:
+              - identifier: app
+                port: *port
       portal-public:
         forceRename: hayai-portal-public
         annotations:
@@ -339,6 +363,10 @@ spec:
               - path:
                   type: Exact
                   value: /
+                method: GET
+              - path:
+                  type: Exact
+                  value: /favicon.svg
                 method: GET
             filters: *strip-all-identity
             backendRefs:

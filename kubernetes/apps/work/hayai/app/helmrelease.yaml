@@ -113,7 +113,7 @@ spec:
               # X-Hayai-Issuer/-Audience either. BLOCKED until the
               # pinned image above includes #249: on an older image
               # enforce refuses startup without issuers/audiences.
-              APP_TENANCY_TENANT_IDS: hayai-operator-prod,hayai-demo
+              APP_TENANCY_TENANT_IDS: hayai-operator-prod,hayai-demo,hayai-test
               APP_TENANCY_TENANT_HAYAI_OPERATOR_PROD_ALLOW_ANY_CREDENTIAL: "true"
               APP_TENANCY_TENANT_HAYAI_OPERATOR_PROD_SCOPES: detect,validate,parse,convert
               APP_TENANCY_TENANT_HAYAI_OPERATOR_PROD_ENVIRONMENT: prod
@@ -143,6 +143,22 @@ spec:
               APP_TENANCY_TENANT_HAYAI_DEMO_REQUESTS_PER_MINUTE: "30"
               APP_TENANCY_TENANT_HAYAI_DEMO_MAX_CONCURRENT: "2"
               APP_TENANCY_TENANT_HAYAI_DEMO_BYTES_PER_MINUTE: "33554432"
+              # Test customer tenant (metering customer hayai-test,
+              # environment test, company hayai-test): browser users
+              # and provisioned API-key service accounts share the
+              # tenant, so allow-any-credential like the operator and
+              # demo tenants -- provisioned keys rotate service-account
+              # usernames, which explicit credential-ids (max two)
+              # cannot follow. Entitlement still comes from the
+              # hayai-api-* groups in Authentik and is enforced again
+              # at the gateway; these scopes are only the ceiling and
+              # the individual credential id is still asserted for
+              # audit/metering attribution. Quotas fall back to the
+              # test-environment profile defaults.
+              APP_TENANCY_TENANT_HAYAI_TEST_ALLOW_ANY_CREDENTIAL: "true"
+              APP_TENANCY_TENANT_HAYAI_TEST_SCOPES: detect,validate,parse,convert
+              APP_TENANCY_TENANT_HAYAI_TEST_ENVIRONMENT: test
+              APP_TENANCY_TENANT_HAYAI_TEST_COMPANY_ID: hayai-test
             probes:
               liveness: &probes
                 enabled: true

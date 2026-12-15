@@ -5,4 +5,8 @@ resources:
   - ./helmrelease.yaml
   - ./ocirepository.yaml
   - ./externalsecret.yaml
+  - ./externalsecret-oidc.yaml
   - ./networkpolicy.yaml
+  - ./securitypolicy.yaml
+  - ./httproutefilter.yaml
+  - ./backendtrafficpolicy.yaml

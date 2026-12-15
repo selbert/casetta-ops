@@ -12,7 +12,22 @@ spec:
   values:
     controllers:
       hayai:
+        # Zero-downtime rolling updates: Hayai is stateless
+        # (tenancy/quota state is per-pod in-memory, so effective
+        # quota/rate limits scale with replica count; the usage
+        # reporter queue is per-pod and small loss on restart was
+        # already accepted). Two replicas + maxUnavailable: 0
+        # means an update never drops below two ready pods.
+        replicas: 2
         strategy: RollingUpdate
+        rollingUpdate:
+          maxSurge: 1
+          maxUnavailable: 0
+        podDisruptionBudget:
+          # One pod may be voluntarily evicted (node drain,
+          # cluster upgrade); never both. Deliberately not
+          # maxUnavailable: 0, which would block drains forever.
+          minAvailable: 1
         annotations:
           # Stakater Reloader: restart when a referenced
           # Secret/ConfigMap changes (same convention as the
@@ -21,6 +36,48 @@ spec:
           # Envoy, which watches it itself -- so this is inert
           # today and covers future envFrom/mounted secrets.
           reloader.stakater.com/auto: "true"
+        pod:
+          # Zero-downtime rolling updates (2026-12-15): new pod must
+          # pass readiness before an old pod is removed
+          # (maxUnavailable: 0 below); preStop sleep lets Envoy
+          # deregister the endpoint before SIGTERM, and the grace
+          # period covers in-flight requests finishing.
+          terminationGracePeriodSeconds: 60
+          topologySpreadConstraints:
+            - maxSkew: 1
+              topologyKey: kubernetes.io/hostname
+              whenUnsatisfiable: ScheduleAnyway
+          affinity:
+            podAntiAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+                # app-template v4+ controller label; v3 used
+                # app.kubernetes.io/component. Both terms are
+                # preferred-only, so a non-matching label is inert
+                # and topologySpreadConstraints still spreads pods.
+                - weight: 100
+                  podAffinityTerm:
+                    topologyKey: kubernetes.io/hostname
+                    labelSelector:
+                      matchExpressions:
+                        - key: app.kubernetes.io/controller
+                          operator: In
+                          values: [hayai]
+                - weight: 100
+                  podAffinityTerm:
+                    topologyKey: kubernetes.io/hostname
+                    labelSelector:
+                      matchExpressions:
+                        - key: app.kubernetes.io/component
+                          operator: In
+                          values: [hayai]
+          # Repeated from defaultPodOptions so adding controller
+          # pod options cannot drop the pod security context.
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1001
+            runAsGroup: 1001
+            fsGroup: 1001
+            fsGroupChangePolicy: OnRootMismatch
         containers:
           app:
             image:
@@ -31,6 +88,9 @@ spec:
               tag: native-v3.3.0
             env:
               TZ: Europe/Zurich
+              # Graceful shutdown window inside the 60s pod
+              # termination grace period (after 5s preStop).
+              QUARKUS_SHUTDOWN_TIMEOUT: 50s
               # Tenancy enforce, direct (no real users yet). The app
               # trusts only gateway-asserted X-Hayai-* headers (see
               # securitypolicy.yaml); NetworkPolicy admits only
@@ -102,8 +162,8 @@ spec:
                   httpGet:
                     path: /q/health/ready
                     port: *port
-                  initialDelaySeconds: 5
-                  periodSeconds: 10
+                  initialDelaySeconds: 2
+                  periodSeconds: 5
                   timeoutSeconds: 2
                   failureThreshold: 3
               startup:
@@ -115,6 +175,10 @@ spec:
                     port: *port
                   periodSeconds: 5
                   failureThreshold: 12
+            lifecycle:
+              preStop:
+                sleep:
+                  seconds: 5
             securityContext:
               allowPrivilegeEscalation: false
               readOnlyRootFilesystem: true

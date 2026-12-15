@@ -12,12 +12,29 @@ spec:
   values:
     controllers:
       hayai-metering:
-        # Exactly one replica. Metering state is persisted in
-        # Postgres below (fail-closed default), so a restart no
-        # longer loses billing/licensing state, but the app is not
-        # yet validated for concurrent replicas. Do not scale up.
-        replicas: 1
-        strategy: Recreate
+        # Zero-downtime rolling updates with two replicas.
+        # Metering state is persisted in Postgres below; usage
+        # ingestion is idempotent by event ID, Flyway serializes
+        # concurrent migrate-at-start via its schema-history
+        # lock, and form CSRF is a signed stateless cookie, so
+        # replicas do not need session affinity. Known per-pod
+        # state: in-memory rate limits, so the effective limit
+        # is replicas x the configured value (already documented
+        # for /settings). Two replicas + maxUnavailable: 0 means
+        # an update never drops below two ready pods. This does
+        # NOT make Postgres highly available: the single-replica
+        # database below remains a single point of failure and
+        # its own upgrades still cause downtime.
+        replicas: 2
+        strategy: RollingUpdate
+        rollingUpdate:
+          maxSurge: 1
+          maxUnavailable: 0
+        podDisruptionBudget:
+          # One pod may be voluntarily evicted (node drain,
+          # cluster upgrade); never both. Deliberately not
+          # maxUnavailable: 0, which would block drains forever.
+          minAvailable: 1
         annotations:
           # Stakater Reloader: envFrom hayai-metering-secret is
           # only read at startup, so restart the app when the
@@ -29,6 +46,45 @@ spec:
           # without applying a rotated POSTGRES_PASSWORD to the
           # existing database anyway.
           reloader.stakater.com/auto: "true"
+        pod:
+          # Zero-downtime rolling updates (2026-12-15): new pod must
+          # pass readiness before an old pod is removed
+          # (maxUnavailable: 0 below); preStop sleep lets Envoy
+          # deregister the endpoint before SIGTERM, and the grace
+          # period covers in-flight requests finishing.
+          terminationGracePeriodSeconds: 60
+          topologySpreadConstraints:
+            - maxSkew: 1
+              topologyKey: kubernetes.io/hostname
+              whenUnsatisfiable: ScheduleAnyway
+          affinity:
+            podAntiAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+                # app-template v4+ controller label; v3 used
+                # app.kubernetes.io/component. Both terms are
+                # preferred-only, so a non-matching label is inert
+                # and topologySpreadConstraints still spreads pods.
+                - weight: 100
+                  podAffinityTerm:
+                    topologyKey: kubernetes.io/hostname
+                    labelSelector:
+                      matchExpressions:
+                        - key: app.kubernetes.io/controller
+                          operator: In
+                          values: [hayai-metering]
+                - weight: 100
+                  podAffinityTerm:
+                    topologyKey: kubernetes.io/hostname
+                    labelSelector:
+                      matchExpressions:
+                        - key: app.kubernetes.io/component
+                          operator: In
+                          values: [hayai-metering]
+          # Repeated from defaultPodOptions so adding controller
+          # pod options cannot drop the pod security context.
+          securityContext:
+            runAsNonRoot: true
+            fsGroupChangePolicy: OnRootMismatch
         containers:
           app:
             image:
@@ -45,6 +101,9 @@ spec:
               tag: native-v1.5.0
             env:
               TZ: Europe/Zurich
+              # Graceful shutdown window inside the 60s pod
+              # termination grace period (after 5s preStop).
+              QUARKUS_SHUTDOWN_TIMEOUT: 50s
               # Authentik API-key provisioning enabled 2026-12-15
               # after Thomas created the hayai-metering service
               # account, its least-privilege provisioner role, an
@@ -117,8 +176,8 @@ spec:
                   httpGet:
                     path: /q/health/ready
                     port: *port
-                  initialDelaySeconds: 5
-                  periodSeconds: 10
+                  initialDelaySeconds: 2
+                  periodSeconds: 5
                   timeoutSeconds: 2
                   failureThreshold: 3
               startup:
@@ -130,6 +189,10 @@ spec:
                     port: *port
                   periodSeconds: 5
                   failureThreshold: 12
+            lifecycle:
+              preStop:
+                sleep:
+                  seconds: 5
             securityContext:
               allowPrivilegeEscalation: false
               readOnlyRootFilesystem: true
@@ -138,9 +201,16 @@ spec:
               requests: {cpu: 50m, memory: 128Mi}
               limits: {memory: 512Mi}
       postgres:
+        # Single replica on a PVC: deliberately Recreate and no
+        # PodDisruptionBudget (minAvailable: 1 on one pod would
+        # block node drains forever). Database upgrades/restarts
+        # still cause metering downtime; zero-downtime above
+        # covers application rolling updates only. Real database
+        # HA (e.g. CloudNativePG) is a separate decision.
         replicas: 1
         strategy: Recreate
         pod:
+          terminationGracePeriodSeconds: 120
           securityContext:
             # Official postgres image defaults to root (entrypoint
             # drops to uid 999 via gosu), which conflicts with

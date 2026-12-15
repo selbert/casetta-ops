@@ -33,17 +33,20 @@ spec:
           app:
             image:
               repository: ghcr.io/selbert/hayai-metering
-              # Native image pinned to metering release 1.2.1
-              # (1.2.0 operator UI, public portal root,
-              # /console customer console, price plans, plus
-              # version stamping #60 and name/email/username
-              # identity display #62). Verified publicly
-              # pullable from GHCR before this pin (digest
-              # sha256:8b019aa6d914095533af3666803e1e1e18f0e46c0617d60f13c8d0351b4629dc).
-              # Never latest. Rollback: native-v1.2.0 (keeps
-              # /console and the public portal root; Flyway
-              # already at V5, no schema change in 1.2.1).
-              tag: native-v1.2.1
+              # Native image pinned to metering release 1.3.0
+              # (admin-UI-configurable rate limits and audit
+              # retention with A/A defaults #65, Flyway V6,
+              # portal SaaS/on-premise instructions #67, plus
+              # 1.2.x operator UI, public portal root,
+              # /console customer console and price plans).
+              # Verified publicly pullable from GHCR before
+              # this pin (digest
+              # sha256:76ff649910d881941d862fa9881f73892c9b69be447e9b80adf01ecb6f894048).
+              # Never latest. Rollback: native-v1.2.1, but
+              # assess Flyway V6 first (limits tables/settings
+              # added by 1.3.0; do not assume a plain image
+              # revert is schema-safe).
+              tag: native-v1.3.0
             env:
               TZ: Europe/Zurich
               METERING_AUTHENTIK_MODE: disabled

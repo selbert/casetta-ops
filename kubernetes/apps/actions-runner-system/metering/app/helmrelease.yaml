@@ -28,10 +28,11 @@ spec:
       namespace: actions-runner-system
       name: arc-controller-gha-rs-controller
     # Ephemeral runners; none kept warm (metering CI is occasional, cold
-    # start beats an idle pod) and concurrency capped at 2 so metering
-    # cannot starve the hayai scale set on the same am6 nodes.
+    # start beats an idle pod) and concurrency capped at 1 after cluster
+    # overcommit alerts (2026-12-14), so metering cannot starve the
+    # hayai scale set on the same am6 nodes.
     minRunners: 0
-    maxRunners: 2
+    maxRunners: 1
     # Docker-in-Docker, explicit template instead of `containerMode: dind`:
     # hayai-metering CI builds images (buildx) and may run the Quarkus
     # native container

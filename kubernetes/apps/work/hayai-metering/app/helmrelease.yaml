@@ -33,17 +33,16 @@ spec:
           app:
             image:
               repository: ghcr.io/selbert/hayai-metering
-              # Native image pinned to metering release 1.4.1
-              # (includes the operator/portal Origin
-              # validation fix #75 for form POSTs behind
-              # Cloudflare Tunnel + Envoy, on top of 1.4.0
-              # tenant environment profiles/Flyway V7,
-              # favicon, logo links and operator API-key UI).
+              # Native image pinned to metering release 1.5.0
+              # (includes framework Quarkus REST CSRF #78,
+              # operator license management #77/#82 and
+              # Flyway V8, on top of 1.4.1).
               # Verified publicly pullable from GHCR before
               # this pin (digest
-              # sha256:998bdbbf0ddb87d0b6b142fdacb0e3b8289a15718322917b1bb4817f5151c3b2).
-              # Never latest. Rollback: native-v1.4.0.
-              tag: native-v1.4.1
+              # sha256:5aa453a71697714b3ecdf6f0aba5d86f28375ce5d693ad867924b8f626d48971).
+              # Never latest. Rollback: native-v1.4.1, but
+              # assess Flyway V8 first.
+              tag: native-v1.5.0
             env:
               TZ: Europe/Zurich
               # Authentik API-key provisioning enabled 2026-12-15

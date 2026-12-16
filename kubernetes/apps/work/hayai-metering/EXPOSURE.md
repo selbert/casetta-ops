@@ -9,7 +9,7 @@ Three hostnames, one surface each, no overlap:
 
 | Hostname | Surface | Auth |
 |---|---|---|
-| `admin.hayai.ch` | Operator UI only (`/`, `/customers*`, `/billing*`, `/settings*`, `/oauth2*`) | Authentik OIDC, group `hayai-metering-admins` |
+| `admin.hayai.ch` | Operator UI only (`/`, `/customers*`, `/licenses*`, `/billing*` incl. price-plans/reconciliation/usage/thresholds, `/expiry*`, `/audit*`, `/settings*`, `/oauth2*`) | Authentik OIDC, group `hayai-metering-admins` |
 | `portal.hayai.ch` | Public login/contact root (`GET /` only, no customer data) + customer console (`/console*`, `/oauth2*`) | Root public; console Authentik OIDC, groups `hayai-customer-admins` / `hayai-customer-viewers`, tenants/company/environment from verified `hayai_tenant_ids`/`hayai_company_id`/`hayai_environment` claims |
 | `metering.hayai.ch` | Machine API only (three exact POST paths below) | Per-instance Ed25519 signature in the request body, verified by metering. No OIDC, no admin token, no UI |
 

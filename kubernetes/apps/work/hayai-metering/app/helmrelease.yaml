@@ -410,9 +410,24 @@ spec:
               - path:
                   type: PathPrefix
                   value: /licenses
+              # /billing covers price-plans, reconciliation
+              # (#111), usage export and thresholds (stacked
+              # metering PRs) incl. their export.csv/json
+              # subpaths and threshold POSTs (CSRF in-app).
               - path:
                   type: PathPrefix
                   value: /billing
+              # License/API-key expiry overview + exports.
+              - path:
+                  type: PathPrefix
+                  value: /expiry
+              # Operator audit search + exports. Admin host
+              # only: never add to portal/metering routes
+              # (portal users see only their own tenant audit
+              # under /console).
+              - path:
+                  type: PathPrefix
+                  value: /audit
               - path:
                   type: PathPrefix
                   value: /settings

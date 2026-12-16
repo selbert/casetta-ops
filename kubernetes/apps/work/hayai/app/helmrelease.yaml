@@ -367,6 +367,11 @@ spec:
               # longer asserted, so strip client-supplied copies
               # here together with the unasserted gateway-assertion
               # header; none of the three may reach the app.
+              # Idempotency-Key is deliberately NOT stripped: the
+              # idempotency/batch feature requires the gateway to
+              # forward it unchanged on billable routes (and to
+              # pass Idempotency-Replayed back); Envoy forwards
+              # unlisted headers by default.
               - type: RequestHeaderModifier
                 requestHeaderModifier:
                   remove:
@@ -411,6 +416,9 @@ spec:
               # Same strip as browser-api above: issuer/audience are
               # validated by the gateway JWT provider, never asserted
               # to the app, and client copies must not pass through.
+              # Idempotency-Key is deliberately NOT stripped (see
+              # browser-api route): forwarded unchanged on billable
+              # routes for idempotent retries.
               - type: RequestHeaderModifier
                 requestHeaderModifier:
                   remove:

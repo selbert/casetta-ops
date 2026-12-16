@@ -84,8 +84,11 @@ spec:
               repository: ghcr.io/selbert/hayai
               # Native image. Pin to native-vX.Y.Z for reproducible deploys;
               # Renovate can bump the pinned tag.
-              # Rollback: ghcr.io/selbert/hayai:native-v3.4.0.
-              tag: native-v3.5.0
+              # Verified publicly pullable from GHCR before
+              # this pin (digest
+              # sha256:29f43aaa66080d9c4cd60b02e4a45ebc07102e1e1305acf9321bf9167ed18b51).
+              # Rollback: ghcr.io/selbert/hayai:native-v3.5.0.
+              tag: native-v3.6.0
             env:
               TZ: Europe/Zurich
               # Graceful shutdown window inside the 60s pod

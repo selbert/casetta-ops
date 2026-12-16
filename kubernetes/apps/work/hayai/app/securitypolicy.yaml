@@ -224,6 +224,19 @@ spec:
           path: {type: Exact, value: /api/v1/documents/validate}
         principal:
           jwt: {provider: hayai-browser, scopes: ["hayai:validate"]}
+      # Conversion preflight (hayai #281): dry-run conversion
+      # report, gated by the validate scope (it validates and
+      # predicts conversion loss; it produces no converted
+      # document). Exact segment plus optional query string
+      # only -- no subpath widening (Envoy RBAC matches the
+      # full :path including the query, see allow-parse note).
+      - name: allow-preflight
+        action: Allow
+        operation:
+          methods: [POST]
+          path: {type: RegularExpression, value: "^/api/v1/documents/preflight([?].*)?$"}
+        principal:
+          jwt: {provider: hayai-browser, scopes: ["hayai:validate"]}
       # Envoy RBAC matches the full :path including the query
       # string, so parse/convert regexes must allow an optional
       # query (e.g. convert?target=...) or scoped requests are
@@ -236,6 +249,19 @@ spec:
           path: {type: RegularExpression, value: "^/api/v1/documents/parse(/[^?]*)?([?].*)?$"}
         principal:
           jwt: {provider: hayai-browser, scopes: ["hayai:parse"]}
+      # Bounded batch conversion (idempotency/batch feature):
+      # exact /convert/batch segment plus optional query, under
+      # the convert scope. The allow-convert regex below already
+      # matches this subpath; the explicit rule documents the
+      # batch surface and keeps it authorized if allow-convert
+      # is ever narrowed to exact segments.
+      - name: allow-convert-batch
+        action: Allow
+        operation:
+          methods: [POST]
+          path: {type: RegularExpression, value: "^/api/v1/documents/convert/batch([?].*)?$"}
+        principal:
+          jwt: {provider: hayai-browser, scopes: ["hayai:convert"]}
       - name: allow-convert
         action: Allow
         operation:
@@ -357,6 +383,19 @@ spec:
           path: {type: Exact, value: /api/v1/documents/validate}
         principal:
           jwt: {provider: hayai-api, scopes: ["hayai:validate"]}
+      # Conversion preflight (hayai #281): dry-run conversion
+      # report, gated by the validate scope (it validates and
+      # predicts conversion loss; it produces no converted
+      # document). Exact segment plus optional query string
+      # only -- no subpath widening (Envoy RBAC matches the
+      # full :path including the query, see allow-parse note).
+      - name: allow-preflight
+        action: Allow
+        operation:
+          methods: [POST]
+          path: {type: RegularExpression, value: "^/api/v1/documents/preflight([?].*)?$"}
+        principal:
+          jwt: {provider: hayai-api, scopes: ["hayai:validate"]}
       # Optional query string allowed; see browser policy note above.
       - name: allow-parse
         action: Allow
@@ -365,6 +404,19 @@ spec:
           path: {type: RegularExpression, value: "^/api/v1/documents/parse(/[^?]*)?([?].*)?$"}
         principal:
           jwt: {provider: hayai-api, scopes: ["hayai:parse"]}
+      # Bounded batch conversion (idempotency/batch feature):
+      # exact /convert/batch segment plus optional query, under
+      # the convert scope. The allow-convert regex below already
+      # matches this subpath; the explicit rule documents the
+      # batch surface and keeps it authorized if allow-convert
+      # is ever narrowed to exact segments.
+      - name: allow-convert-batch
+        action: Allow
+        operation:
+          methods: [POST]
+          path: {type: RegularExpression, value: "^/api/v1/documents/convert/batch([?].*)?$"}
+        principal:
+          jwt: {provider: hayai-api, scopes: ["hayai:convert"]}
       - name: allow-convert
         action: Allow
         operation:

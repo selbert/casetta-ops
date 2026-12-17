@@ -86,9 +86,9 @@ spec:
               # Renovate can bump the pinned tag.
               # Verified publicly pullable from GHCR before
               # this pin (digest
-              # sha256:f1817e2f01a2ed062bf9c52c41b2cb6f14eb774eba3179dc62a431f6804c9390).
-              # Rollback: ghcr.io/selbert/hayai:native-v3.6.0.
-              tag: native-v3.7.0
+              # sha256:dc965d8ea263444c76a3fa2fe10cdbbb3691784941287983b7baeb0c951f8d47).
+              # Rollback: ghcr.io/selbert/hayai:native-v3.7.0.
+              tag: native-v3.8.0
             env:
               TZ: Europe/Zurich
               # Graceful shutdown window inside the 60s pod

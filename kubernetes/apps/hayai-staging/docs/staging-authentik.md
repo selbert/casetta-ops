@@ -34,7 +34,7 @@ not need them.
 2. Merge this PR manually (Authentik change: never auto-merge).
 3. Verify only the namespace and suspended Kustomization exist:
    `kubectl get ns hayai-staging` and
-   `kubectl -n flux-system get kustomization authentik-staging`
+   `kubectl -n hayai-staging get kustomization authentik-staging`
    (expected: `SUSPENDED=True`, no Authentik pods yet).
 4. Unsuspend in a small follow-up PR removing `suspend: true` from
    `kubernetes/apps/hayai-staging/authentik/ks.yaml`, merge manually,

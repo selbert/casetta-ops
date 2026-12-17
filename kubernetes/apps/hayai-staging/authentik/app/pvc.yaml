@@ -1,0 +1,13 @@
+---
+# Synthetic staging database only. No production restore, no VolSync
+# replication from production, and no customer data.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: authentik-staging
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 2Gi
+  storageClassName: ceph-block

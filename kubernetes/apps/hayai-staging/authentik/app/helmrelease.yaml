@@ -1,0 +1,74 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: authentik-staging
+spec:
+  interval: 1h
+  chart:
+    spec:
+      chart: authentik
+      # Same pinned version as production. Authentik forbids major
+      # version skips; upgrade staging first, one major at a time,
+      # manually. Renovate automerge stays disabled for Authentik.
+      version: 2026.11.0
+      sourceRef: {kind: HelmRepository, name: authentik-staging}
+  values:
+    # No blueprint ConfigMaps mounted yet. The hayai#357 blueprints
+    # (casetta PR #1148, instantiate: "false") are mounted in staging
+    # only in the follow-up manual step documented in
+    # ../../docs/staging-authentik.md, after live-export reconciliation.
+    blueprints:
+      configMaps: []
+    authentik:
+      secret_key: file:///authentik-staging-secret/secret-key
+      error_reporting: {enabled: false}
+      postgresql:
+        password: file:///authentik-staging-secret/postgres-password
+    server:
+      replicas: 1
+      deploymentAnnotations:
+        reloader.stakater.com/auto: "true"
+      volumes:
+        - name: authentik-staging-secret
+          secret: {secretName: authentik-staging-secret}
+      volumeMounts:
+        - {name: authentik-staging-secret, mountPath: /authentik-staging-secret, readOnly: true}
+      resources:
+        requests: {cpu: 50m, memory: 384Mi}
+        limits: {memory: 768Mi}
+    worker:
+      replicas: 1
+      deploymentAnnotations:
+        reloader.stakater.com/auto: "true"
+      volumes:
+        - name: authentik-staging-secret
+          secret: {secretName: authentik-staging-secret}
+      volumeMounts:
+        - {name: authentik-staging-secret, mountPath: /authentik-staging-secret, readOnly: true}
+      resources:
+        requests: {cpu: 50m, memory: 384Mi}
+        limits: {memory: 768Mi}
+    postgresql:
+      enabled: true
+      auth:
+        username: authentik
+        database: authentik
+        existingSecret: authentik-staging-secret
+        secretKeys: {userPasswordKey: postgres-password}
+      primary:
+        persistence:
+          enabled: true
+          existingClaim: authentik-staging
+        resources:
+          requests: {cpu: 50m, memory: 256Mi}
+          limits: {memory: 512Mi}
+    redis:
+      enabled: true
+      architecture: standalone
+      auth: {enabled: false}
+      master:
+        persistence: {enabled: false}
+        resources:
+          requests: {cpu: 25m, memory: 128Mi}
+          limits: {memory: 256Mi}

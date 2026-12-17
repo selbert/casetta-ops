@@ -94,8 +94,7 @@ run = '''
 mise run //:log info "Applying secrets for apps" stage "$MISE_TASK_NAME"
 for secret in \
     deploy-key.sops.yaml \
-    sops-age.sops.yaml \
-    ../kubernetes/components/sops/cluster-secrets.sops.yaml
+    sops-age.sops.yaml
 do
     name="$(basename "$secret" .sops.yaml)"
     if sops decrypt "$secret" \

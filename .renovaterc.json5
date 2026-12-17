@@ -36,6 +36,24 @@
   },
   customManagers: [
     {
+      // Hayai images use split repository/tag values nested under the
+      // app-template controller, which the flux manager does not extract
+      // (Dependency Dashboard #800 lists only postgres from the metering
+      // HelmRelease). This manager is the release-pin automation from
+      // hayai#397: Renovate prepares the pin PR, Thomas merges manually.
+      description: "Hayai native release image pins",
+      customType: "regex",
+      managerFilePatterns: [
+        "/kubernetes/apps/work/hayai(-metering)?/app/helmrelease\\.ya?ml$/",
+      ],
+      matchStrings: [
+        "repository:\\s*(?<depName>ghcr\\.io/selbert/hayai(?:-metering)?)\\s*\\n(?:\\s*#[^\\n]*\\n)*\\s*tag:\\s*(?<currentValue>native-v\\d+\\.\\d+\\.\\d+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?",
+      ],
+      datasourceTemplate: "docker",
+      versioningTemplate:
+        "regex:^native-v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$",
+    },
+    {
       description: "Process container images inside MutatingAdmissionPolicy CEL expressions",
       customType: "regex",
       managerFilePatterns: ["/mutatingadmissionpolicy\\.ya?ml$/"],
@@ -144,6 +162,38 @@
       matchUpdateTypes: ["minor", "patch"],
       matchCurrentVersion: "!/^v?0\\./",
       automerge: true,
+    },
+
+    // Hayai release pins (hayai#397): prepare immediately on image
+    // publish instead of the weekend schedule, one PR per application,
+    // digest-pinned, never automerged. Thomas merges casetta pins
+    // manually after checking the release; rollback is the previous
+    // tag@digest in git history / the pin PR diff.
+    {
+      description: "Hayai release pin: manual merge, immediate",
+      matchManagers: ["custom.regex"],
+      matchPackageNames: ["ghcr.io/selbert/hayai"],
+      groupName: "hayai-release-pin",
+      schedule: ["at any time"],
+      minimumReleaseAge: null,
+      automerge: false,
+      pinDigests: true,
+      separateMajorMinor: false,
+      separateMinorPatch: false,
+      separateMultipleMajor: false,
+    },
+    {
+      description: "Hayai metering release pin: manual merge, immediate",
+      matchManagers: ["custom.regex"],
+      matchPackageNames: ["ghcr.io/selbert/hayai-metering"],
+      groupName: "hayai-metering-release-pin",
+      schedule: ["at any time"],
+      minimumReleaseAge: null,
+      automerge: false,
+      pinDigests: true,
+      separateMajorMinor: false,
+      separateMinorPatch: false,
+      separateMultipleMajor: false,
     },
 
     {

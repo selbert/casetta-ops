@@ -1,0 +1,353 @@
+---
+# Hayai Authentik configuration as code (hayai issue #357).
+# PREPARATION ONLY -- NOT APPLIED. Every blueprint below carries
+# blueprints.goauthentik.io/instantiate: "false", so even after this
+# ConfigMap is mounted (see ../docs/configuration-as-code.md for the
+# exact wiring steps) authentik will NOT auto-create/apply an
+# instance. Thomas instantiates manually, staging first, after a
+# fresh database backup. No auto-merge, no unattended apply.
+#
+# Targets authentik 2026.11.0. Re-validate on every major upgrade
+# (one major at a time). Brand + hayai-authentication-flow already
+# live in branding-blueprint.yaml and are NOT duplicated here; this
+# file only references them (!Find by slug).
+#
+# Secrets: client IDs/secrets come from environment variables via
+# !Env, injected from 1Password through ExternalSecrets (see
+# blueprints-hayai-externalsecret.example.yaml). Never put a secret
+# value in this file -- casetta-ops is public. Client IDs are
+# public, but their live values are not recorded here either, so
+# !Env also guarantees the blueprint cannot silently rotate them.
+#
+# Objects deliberately NOT managed: users, service accounts, app
+# passwords/tokens, sessions, group memberships, signing keys.
+# Tenant/API-key provisioning stays with the metering flow.
+#
+# GAPS to verify against a live export before first apply are listed
+# in ../docs/configuration-as-code.md ("Inventory and gaps"). In
+# particular: exact provider names, redirect URIs for the browser
+# provider, grant_types for hayai-api, scope-mapping expressions,
+# recovery stage names/attrs, and portal group-binding semantics.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: authentik-hayai-blueprints
+data:
+  hayai-groups.yaml: |
+    # yaml-language-server: $schema=https://goauthentik.io/blueprints/schema.json
+    version: 1
+    metadata:
+      name: hayai-groups
+      labels:
+        blueprints.goauthentik.io/instantiate: "false"
+        blueprints.goauthentik.io/description: "Hayai groups (membership not managed)"
+    entries:
+      # Login/access group for browser users and service accounts.
+      - model: authentik_core.group
+        state: present
+        id: group-hayai-users
+        identifiers: {name: hayai-users}
+      # Machine operation groups: membership derives hayai:* claims.
+      - model: authentik_core.group
+        state: present
+        id: group-hayai-api-detect
+        identifiers: {name: hayai-api-detect}
+      - model: authentik_core.group
+        state: present
+        id: group-hayai-api-validate
+        identifiers: {name: hayai-api-validate}
+      - model: authentik_core.group
+        state: present
+        id: group-hayai-api-parse
+        identifiers: {name: hayai-api-parse}
+      - model: authentik_core.group
+        state: present
+        id: group-hayai-api-convert
+        identifiers: {name: hayai-api-convert}
+      # Metering operator / customer portal groups.
+      - model: authentik_core.group
+        state: present
+        id: group-hayai-metering-admins
+        identifiers: {name: hayai-metering-admins}
+      - model: authentik_core.group
+        state: present
+        id: group-hayai-customer-admins
+        identifiers: {name: hayai-customer-admins}
+      - model: authentik_core.group
+        state: present
+        id: group-hayai-customer-viewers
+        identifiers: {name: hayai-customer-viewers}
+  hayai-scope-mappings.yaml: |
+    # yaml-language-server: $schema=https://goauthentik.io/blueprints/schema.json
+    version: 1
+    metadata:
+      name: hayai-scope-mappings
+      labels:
+        blueprints.goauthentik.io/instantiate: "false"
+        blueprints.goauthentik.io/description: "Group-derived hayai:* claims, tenant attrs, machine audience"
+    entries:
+      # VERIFY expression against the live mapping export before
+      # apply: group membership is the permission source of truth;
+      # the requested scope name alone must never grant anything.
+      - model: authentik_providers_oauth2.scopemapping
+        state: present
+        id: mapping-hayai-claims
+        identifiers: {scope_name: hayai}
+        attrs:
+          name: "Hayai group-derived claims"
+          description: "hayai:* operation claims from hayai-api-* group membership, plus tenant/company/environment attributes"
+          expression: |
+            groups = {g.name for g in request.user.ak_groups.all()}
+            claims = {}
+            for op in ("detect", "validate", "parse", "convert"):
+                if f"hayai-api-{op}" in groups:
+                    claims[f"hayai:{op}"] = True
+            attrs = request.user.attributes or {}
+            for key in ("hayai_tenant_id", "hayai_company_id", "hayai_environment"):
+                if attrs.get(key):
+                    claims[key] = attrs[key]
+            return claims
+      # Machine audience. VERIFY how the live hayai-api provider
+      # produces aud=https://app.hayai.ch/api (mapping vs provider
+      # setting) and reconcile before apply; browser/operator/portal
+      # mappings must NOT override aud (aud = client ID there).
+      - model: authentik_providers_oauth2.scopemapping
+        state: present
+        id: mapping-hayai-api-audience
+        identifiers: {scope_name: hayai-api-audience}
+        attrs:
+          name: "Hayai machine API audience"
+          description: "Explicit aud for machine JWTs"
+          expression: |
+            return {"aud": "https://app.hayai.ch/api"}
+  hayai-providers.yaml: |
+    # yaml-language-server: $schema=https://goauthentik.io/blueprints/schema.json
+    version: 1
+    metadata:
+      name: hayai-providers
+      labels:
+        blueprints.goauthentik.io/instantiate: "false"
+        blueprints.goauthentik.io/description: "Hayai OAuth2 providers and applications"
+    entries:
+      # ---- Browser: slug hayai, app.hayai.ch --------------------
+      # No client_credentials on the browser provider; no aud
+      # override. VERIFY provider name + redirect URI live.
+      - model: authentik_providers_oauth2.oauth2provider
+        state: present
+        id: provider-hayai
+        identifiers: {name: hayai}
+        attrs:
+          client_type: confidential
+          client_id: !Env HAYAI_OIDC_CLIENT_ID
+          client_secret: !Env HAYAI_OIDC_CLIENT_SECRET
+          grant_types: [authorization_code, refresh_token]
+          authentication_flow: !Find [authentik_flows.flow, [slug, hayai-authentication-flow]]
+          authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+          invalidation_flow: !Find [authentik_flows.flow, [slug, default-invalidation-flow]]
+          include_claims_in_id_token: true
+          redirect_uris:
+            - {matching_mode: strict, url: "https://app.hayai.ch/oauth2/callback"}
+          property_mappings:
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, "goauthentik.io/providers/oauth2/scope-openid"]]
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, "goauthentik.io/providers/oauth2/scope-email"]]
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, "goauthentik.io/providers/oauth2/scope-profile"]]
+      - model: authentik_core.application
+        state: present
+        id: app-hayai
+        identifiers: {slug: hayai}
+        attrs:
+          name: Hayai
+          provider: !KeyOf provider-hayai
+          meta_launch_url: "https://app.hayai.ch/"
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          order: 0
+          target: !KeyOf app-hayai
+          group: !Find [authentik_core.group, [name, hayai-users]]
+        attrs: {enabled: true}
+      # ---- Machine API: slug hayai-api --------------------------
+      # App-password exchange, no shared client secret to tenants.
+      # VERIFY grant_types live (client_credentials and/or password)
+      # and token lifetime (target 5-15 min) before apply.
+      - model: authentik_providers_oauth2.oauth2provider
+        state: present
+        id: provider-hayai-api
+        identifiers: {name: hayai-api}
+        attrs:
+          client_type: confidential
+          client_id: !Env HAYAI_API_OIDC_CLIENT_ID
+          client_secret: !Env HAYAI_API_OIDC_CLIENT_SECRET
+          grant_types: [client_credentials, password]
+          authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+          invalidation_flow: !Find [authentik_flows.flow, [slug, default-invalidation-flow]]
+          include_claims_in_id_token: true
+          access_token_validity: minutes=15
+          property_mappings:
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, "goauthentik.io/providers/oauth2/scope-openid"]]
+            - !Find [authentik_providers_oauth2.scopemapping, [scope_name, hayai]]
+            - !Find [authentik_providers_oauth2.scopemapping, [scope_name, hayai-api-audience]]
+      - model: authentik_core.application
+        state: present
+        id: app-hayai-api
+        identifiers: {slug: hayai-api}
+        attrs:
+          name: "Hayai API"
+          provider: !KeyOf provider-hayai-api
+          meta_launch_url: "https://app.hayai.ch/"
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          order: 0
+          target: !KeyOf app-hayai-api
+          group: !Find [authentik_core.group, [name, hayai-users]]
+        attrs: {enabled: true}
+      # ---- Metering operator: slug hayai-metering-operator ------
+      # Invalidation flow MUST be default-invalidation-flow (fixes
+      # silent re-authentication on logout). No aud override.
+      - model: authentik_providers_oauth2.oauth2provider
+        state: present
+        id: provider-hayai-metering-operator
+        identifiers: {name: hayai-metering-operator}
+        attrs:
+          client_type: confidential
+          client_id: !Env HAYAI_METERING_OPERATOR_OIDC_CLIENT_ID
+          client_secret: !Env HAYAI_METERING_OPERATOR_OIDC_CLIENT_SECRET
+          grant_types: [authorization_code, refresh_token]
+          authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+          invalidation_flow: !Find [authentik_flows.flow, [slug, default-invalidation-flow]]
+          include_claims_in_id_token: true
+          redirect_uris:
+            - {matching_mode: strict, url: "https://admin.hayai.ch/oauth2/callback"}
+            - {matching_mode: strict, url: "https://admin.hayai.ch/", redirect_uri_type: logout}
+          property_mappings:
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, "goauthentik.io/providers/oauth2/scope-openid"]]
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, "goauthentik.io/providers/oauth2/scope-email"]]
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, "goauthentik.io/providers/oauth2/scope-profile"]]
+      - model: authentik_core.application
+        state: present
+        id: app-hayai-metering-operator
+        identifiers: {slug: hayai-metering-operator}
+        attrs:
+          name: "Hayai Operator"
+          provider: !KeyOf provider-hayai-metering-operator
+          meta_launch_url: "https://admin.hayai.ch/"
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          order: 0
+          target: !KeyOf app-hayai-metering-operator
+          group: !Find [authentik_core.group, [name, hayai-metering-admins]]
+        attrs: {enabled: true}
+      # ---- Customer portal: slug hayai-portal -------------------
+      # Invalidation flow MUST be default-invalidation-flow.
+      # VERIFY group-binding semantics live: admins OR viewers must
+      # pass; if two bindings AND together, replace with one
+      # expression policy before apply (see runbook gaps).
+      - model: authentik_providers_oauth2.oauth2provider
+        state: present
+        id: provider-hayai-portal
+        identifiers: {name: hayai-portal}
+        attrs:
+          client_type: confidential
+          client_id: !Env HAYAI_PORTAL_OIDC_CLIENT_ID
+          client_secret: !Env HAYAI_PORTAL_OIDC_CLIENT_SECRET
+          grant_types: [authorization_code, refresh_token]
+          authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+          invalidation_flow: !Find [authentik_flows.flow, [slug, default-invalidation-flow]]
+          include_claims_in_id_token: true
+          redirect_uris:
+            - {matching_mode: strict, url: "https://portal.hayai.ch/oauth2/callback"}
+            - {matching_mode: strict, url: "https://portal.hayai.ch/", redirect_uri_type: logout}
+          property_mappings:
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, "goauthentik.io/providers/oauth2/scope-openid"]]
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, "goauthentik.io/providers/oauth2/scope-email"]]
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, "goauthentik.io/providers/oauth2/scope-profile"]]
+            - !Find [authentik_providers_oauth2.scopemapping, [scope_name, hayai]]
+      - model: authentik_core.application
+        state: present
+        id: app-hayai-portal
+        identifiers: {slug: hayai-portal}
+        attrs:
+          name: "Hayai Portal"
+          provider: !KeyOf provider-hayai-portal
+          meta_launch_url: "https://portal.hayai.ch/"
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          order: 0
+          target: !KeyOf app-hayai-portal
+          group: !Find [authentik_core.group, [name, hayai-customer-admins]]
+        attrs: {enabled: true}
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          order: 10
+          target: !KeyOf app-hayai-portal
+          group: !Find [authentik_core.group, [name, hayai-customer-viewers]]
+        attrs: {enabled: true}
+  hayai-recovery-flow.yaml: |
+    # yaml-language-server: $schema=https://goauthentik.io/blueprints/schema.json
+    version: 1
+    metadata:
+      name: hayai-recovery-flow
+      labels:
+        blueprints.goauthentik.io/instantiate: "false"
+        blueprints.goauthentik.io/description: "Hayai password recovery flow and stages"
+    entries:
+      # VERIFY stage names/attrs against the live export: only
+      # hayai-recovery-email is confirmed known. Do not apply until
+      # identification/prompt/write stages match live, incl. email
+      # template, subject, activate_user_on_success=false, and
+      # whether MFA verification is part of the live flow.
+      - model: authentik_flows.flow
+        state: present
+        id: hayai-recovery-flow
+        identifiers: {slug: hayai-recovery-flow}
+        attrs:
+          designation: recovery
+          name: "Hayai password recovery"
+          title: "Reset your Hayai password"
+          authentication: none
+      - model: authentik_stages_identification.identificationstage
+        state: present
+        id: hayai-recovery-identification
+        identifiers: {name: hayai-recovery-identification}
+        attrs:
+          user_fields: [email, username]
+          recovery_flow: !KeyOf hayai-recovery-flow
+      - model: authentik_stages_email.emailstage
+        state: present
+        id: hayai-recovery-email
+        identifiers: {name: hayai-recovery-email}
+        attrs:
+          activate_user_on_success: false
+      - model: authentik_stages_prompt.promptstage
+        state: present
+        id: hayai-recovery-prompt
+        identifiers: {name: hayai-recovery-prompt}
+      - model: authentik_stages_user_write.userwritestage
+        state: present
+        id: hayai-recovery-write
+        identifiers: {name: hayai-recovery-write}
+        attrs:
+          user_creation_mode: never_create
+      - model: authentik_flows.flowstagebinding
+        state: present
+        identifiers: {order: 10, stage: !KeyOf hayai-recovery-identification, target: !KeyOf hayai-recovery-flow}
+      - model: authentik_flows.flowstagebinding
+        state: present
+        identifiers: {order: 20, stage: !KeyOf hayai-recovery-email, target: !KeyOf hayai-recovery-flow}
+      - model: authentik_flows.flowstagebinding
+        state: present
+        identifiers: {order: 30, stage: !KeyOf hayai-recovery-prompt, target: !KeyOf hayai-recovery-flow}
+      - model: authentik_flows.flowstagebinding
+        state: present
+        identifiers: {order: 40, stage: !KeyOf hayai-recovery-write, target: !KeyOf hayai-recovery-flow}
+      # Brand for auth.hayai.ch: branding fields stay in
+      # branding-blueprint.yaml; here only the recovery-flow pin.
+      - model: authentik_brands.brand
+        state: present
+        identifiers: {domain: authentik-default}
+        attrs:
+          flow_recovery: !KeyOf hayai-recovery-flow

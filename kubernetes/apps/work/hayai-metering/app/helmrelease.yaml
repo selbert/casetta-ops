@@ -163,6 +163,24 @@ spec:
               METERING_PORTAL_PUBLIC_HOST: portal.hayai.ch
               METERING_PORTAL_ADMIN_GROUP: hayai-customer-admins
               METERING_PORTAL_VIEWER_GROUP: hayai-customer-viewers
+              # Read-only MCP agent surfaces (hayai-metering #121,
+              # PR #140): customer POST /console/agent/mcp +
+              # GET /console/agent/instructions, operator
+              # POST /agent/mcp + GET /agent/instructions.
+              # Explicitly OFF here (app default is also off; the
+              # explicit env wins over any same-named field in
+              # hayai-metering-secret envFrom, so a stray 1Password
+              # field cannot enable a surface). Do NOT flip to
+              # "true" without Thomas's enablement decision, a
+              # metering image containing #140 pinned above, and
+              # the MCP smoke checklist in ../EXPOSURE.md.
+              # Enablement is then a one-line change per surface
+              # in this file (manual merge), never an
+              # ExternalSecret/1Password value: these are plain
+              # booleans, not secrets. Rollback: back to "false"
+              # (surface answers app 404; routes stay inert).
+              METERING_AGENT_CUSTOMER_ENABLED: "false"
+              METERING_AGENT_OPERATOR_ENABLED: "false"
               QUARKUS_REST_CSRF_TOKEN_SIGNATURE_KEY:
                 valueFrom:
                   secretKeyRef:
@@ -308,9 +326,12 @@ spec:
             interval: 30s
     # Three hostnames, one surface each (Thomas's decision
     # 2026-12-14; runbook ../EXPOSURE.md):
-    # - admin.hayai.ch: operator UI only, OIDC SecurityPolicy.
+    # - admin.hayai.ch: operator UI only, OIDC SecurityPolicy
+    #   (incl. /agent read-only MCP, config-gated off, #121).
     # - portal.hayai.ch: public login/contact root only;
-    #   /console customer self-service behind OIDC SecurityPolicy.
+    #   /console customer self-service behind OIDC SecurityPolicy
+    #   (incl. /console/agent read-only MCP + the
+    #   /console/instructions/mcp guide page, config-gated off).
     # - metering.hayai.ch: machine API only (customer-hosted
     #   Hayai reporters), NO UI, NO admin API, NO OIDC. Auth is
     #   the per-instance Ed25519 signature inside every
@@ -461,6 +482,20 @@ spec:
               - path:
                   type: PathPrefix
                   value: /settings
+              # Operator read-only MCP (hayai-metering #121):
+              # POST /agent/mcp + GET /agent/instructions. Same
+              # operator rule, so the existing route-level OIDC
+              # SecurityPolicy (hayai-metering-admins only),
+              # gateway assertion, header stripping and 120s
+              # timeout apply unchanged; no new policy, provider
+              # or secret. The app surface is config-gated OFF
+              # (METERING_AGENT_OPERATOR_ENABLED above) and
+              # answers 404 until Thomas enables it. Admin host
+              # only: never add to portal/metering routes (no
+              # MCP on the machine API host, ever).
+              - path:
+                  type: PathPrefix
+                  value: /agent
               filters:
               - type: RequestHeaderModifier
                 requestHeaderModifier:
@@ -675,6 +710,22 @@ spec:
                 request: 120s
                 backendRequest: 120s
               matches:
+              # /console prefix deliberately also covers the
+              # customer read-only MCP (hayai-metering #121):
+              # POST /console/agent/mcp, GET
+              # /console/agent/instructions and the guide page
+              # /console/instructions/mcp. Same portal rule, so
+              # the existing route-level portal OIDC
+              # SecurityPolicy (customer admins/viewers,
+              # tenant/company/environment claims), gateway
+              # assertion, header stripping and 120s timeout
+              # apply unchanged; tenant comes only from the
+              # sign-in. The app surface is config-gated OFF
+              # (METERING_AGENT_CUSTOMER_ENABLED above) and
+              # answers 404 until Thomas enables it. Do not add
+              # a separate public/agent route: a second route
+              # would need its own SecurityPolicy and could
+              # drift from the console contract.
               - path:
                   type: PathPrefix
                   value: /console

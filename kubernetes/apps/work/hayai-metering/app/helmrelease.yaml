@@ -118,6 +118,19 @@ spec:
               # their app passwords expire or are revoked).
               METERING_AUTHENTIK_MODE: http
               METERING_AUTHENTIK_BASE_URL: https://auth.hayai.ch
+              # Portal-user set-password emails (hayai-metering
+              # #126/#128): UUID of the hayai-recovery-email
+              # Email Stage bound to hayai-recovery-flow in
+              # Authentik (activate-pending-user-on-success OFF;
+              # non-secret identifier, safe in git). Metering
+              # fails closed on portal-user create/resend until
+              # this is set; inert on releases before portal-user
+              # management. Manual merge only (Authentik change),
+              # then smoke: create portal user on the Postfinance
+              # dev tenant, receive email, sign in to portal.
+              # Rollback: remove this env (portal-user email
+              # actions fail closed, nothing else affected).
+              METERING_AUTHENTIK_PORTAL_RECOVERY_EMAIL_STAGE: 22b5d8b6-fc60-4cd5-b680-cfa89d717d9f
               # Postgres persistence + Quarkus Flyway
               # migrate-at-start are the fail-closed defaults:
               # do NOT set METERING_PERSISTENCE_MODE or

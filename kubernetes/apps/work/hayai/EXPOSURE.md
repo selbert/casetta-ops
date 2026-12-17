@@ -25,30 +25,30 @@ consistent with `/api/v1/documents/*`) apply unchanged. There is
 no browser/OIDC agent route and no agent path on any other
 hostname.
 
-**The agent surface ships OFF.** `app/helmrelease.yaml` sets
-`APP_AGENT_ENABLED: "false"` explicitly (`app.agent.enabled`
-defaults off too). While off, an authenticated machine request to
-either agent path gets the app's 404 — expected, fail-closed.
+**The agent surface is enabled for the SaaS test (Thomas,
+2026-12-17, hayai #361).** `app/helmrelease.yaml` sets
+`APP_AGENT_ENABLED: "true"` explicitly. Rollback is flipping it back
+to `"false"`: an authenticated machine request to either agent path
+then gets the app's 404 — fail-closed, routes inert.
 Unauthenticated requests are refused at the gateway (401 JSON on
 the anonymous `/api` route; a token with no tenant scope is denied
 by the default-deny SecurityPolicy).
 
-Manifest-auth decision to confirm (Thomas, hayai #361): any
-registered tenant scope may reach instructions/MCP, with per-tool
-enforcement in the app — rather than a dedicated agent scope/group.
-If Thomas prefers a dedicated scope, that is an Authentik
-group + scope-mapping change plus narrowing these eight rules
-before enablement.
+Manifest-auth decision (Thomas, hayai #361): the manifest describes
+the current SaaS machine login so an agent can exchange its
+per-tenant API key itself; any registered tenant scope may reach
+instructions/MCP, with per-tool enforcement in the app — no
+dedicated agent scope/group and no OAuth protected-resource
+metadata for this step.
 
-## Enablement (Thomas's decision)
+## Enablement
 
-1. Pin/deploy a Hayai image containing the agent surface
-   (PR #378/#412 line) and confirm the manifest-auth decision above.
-2. Flip `APP_AGENT_ENABLED` to `"true"` in `app/helmrelease.yaml`
-   in a small manual-merge PR (plain boolean in git, never a
-   secret). No Authentik, DNS or tunnel change.
-3. Run the smoke checklist below. Rollback: back to `"false"`
-   (app 404, routes inert).
+Hayai 3.8.0 (agent surface included) is pinned/deployed and the
+gateway routes are merged. This change flips `APP_AGENT_ENABLED` to
+`"true"` (plain boolean in git, never a secret; no Authentik, DNS or
+tunnel change) for the Muse SaaS test in hayai
+`docs/agent-api-mcp.md`. Manual merge only. Rollback: back to
+`"false"` (app 404, routes inert).
 
 ## Smoke / path isolation
 

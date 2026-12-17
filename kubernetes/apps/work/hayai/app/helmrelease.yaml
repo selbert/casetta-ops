@@ -82,13 +82,9 @@ spec:
           app:
             image:
               repository: ghcr.io/selbert/hayai
-              # Native image. Pin to native-vX.Y.Z for reproducible deploys;
-              # Renovate can bump the pinned tag.
-              # Verified publicly pullable from GHCR before
-              # this pin (digest
-              # sha256:dc965d8ea263444c76a3fa2fe10cdbbb3691784941287983b7baeb0c951f8d47).
-              # Rollback: ghcr.io/selbert/hayai:native-v3.7.0.
-              tag: native-v3.8.0
+              # Native release pin (tag@digest). Renovate prepares
+              # update PRs immediately; merge manually only.
+              tag: native-v3.8.0@sha256:dc965d8ea263444c76a3fa2fe10cdbbb3691784941287983b7baeb0c951f8d47
             env:
               TZ: Europe/Zurich
               # Graceful shutdown window inside the 60s pod
@@ -166,14 +162,11 @@ spec:
               # GET /api/v1/agent/instructions and
               # POST /api/v1/agent/mcp, machine Bearer JWT only
               # (securitypolicy.yaml hayai-api rules, any
-              # registered tenant scope). Explicitly OFF:
-              # app.agent.enabled defaults off and this env keeps
-              # it off until Thomas enables it in a small
-              # manual-merge PR after an image containing the
-              # agent surface is pinned above. While off the app
-              # answers 404 on both paths; gateway authorization
-              # alone exposes nothing. Rollback: back to "false".
-              APP_AGENT_ENABLED: "false"
+              # registered tenant scope). Explicitly ON for the
+              # Muse SaaS test (Thomas approved, hayai #361);
+              # Hayai 3.8.0 containing the surface is pinned above.
+              # Rollback: back to "false" (app 404, routes inert).
+              APP_AGENT_ENABLED: "true"
             probes:
               liveness: &probes
                 enabled: true

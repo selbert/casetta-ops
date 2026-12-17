@@ -9,7 +9,7 @@ Three hostnames, one surface each, no overlap:
 
 | Hostname | Surface | Auth |
 |---|---|---|
-| `admin.hayai.ch` | Operator UI only (`/`, `/customers*`, `/licenses*`, `/billing*` incl. price-plans/reconciliation/usage/thresholds, `/expiry*`, `/audit*`, `/settings*`, `/oauth2*`) | Authentik OIDC, group `hayai-metering-admins` |
+| `admin.hayai.ch` | Operator UI only (`/`, `/customers*`, `/instances*`, `/licenses*`, `/api-keys*`, `/billing*` incl. price-plans/reconciliation/usage/thresholds, `/expiry*`, `/audit*`, `/settings*`, `/oauth2*`) | Authentik OIDC, group `hayai-metering-admins` |
 | `portal.hayai.ch` | Public login/contact root (`GET /` only, no customer data) + customer console (`/console*`, `/oauth2*`) | Root public; console Authentik OIDC, groups `hayai-customer-admins` / `hayai-customer-viewers`, tenants/company/environment from verified `hayai_tenant_ids`/`hayai_company_id`/`hayai_environment` claims |
 | `metering.hayai.ch` | Machine API only (three exact POST paths below) | Per-instance Ed25519 signature in the request body, verified by metering. No OIDC, no admin token, no UI |
 
@@ -30,8 +30,9 @@ Everything else gets a gateway 404 on every hostname:
 `/api/v1/admin/*` (the admin JSON API stays internal-only,
 work namespace + `X-Admin-Token`, never a browser or machine
 credential), `/q/*`, and each surface's paths on the other
-hostnames (`/console` on admin, `/customers`, `/billing`, `/settings` and
-`/portal` on portal, any UI path or GET on metering). The operator
+hostnames (`/console` on admin, `/customers`, `/instances`, `/api-keys`,
+`/billing`, `/settings` and `/portal` on portal, any UI path or GET on
+metering). The operator
 group grants no portal access (no impersonation); customers are
 archived, never hard-deleted.
 
@@ -254,9 +255,11 @@ Browser surfaces:
   Authentik login (not a bare 401, not the dashboard).
 - Operator login (admin group) shows the dashboard; create /
   archive / restore a throwaway customer works, CSRF token
-  present in forms, no delete anywhere. `/billing/price-plans`
-  and `/settings` (rate-limit/audit-retention) load for the
-  operator under the same OIDC/assertion contract.
+  present in forms, no delete anywhere. `/instances`, `/licenses`,
+  `/api-keys`, `/billing/price-plans` and `/settings`
+  (rate-limit/audit-retention) load for the operator under the same
+  OIDC/assertion contract; the global instance/API-key queues
+  (metering #137) deep-link to the canonical nested customer pages.
 - A logged-in non-admin gets 403 at the gateway and never
   sees metering data; an operator account on
   `portal.hayai.ch` gets 403 (no impersonation).
@@ -277,9 +280,10 @@ Browser surfaces:
 
 Machine surface (`metering.hayai.ch`):
 
-- `GET /`, `GET /customers`, `GET /billing`, `GET /settings`,
-  `GET /console`, `GET /portal`, `GET /oauth2/...` and `GET` on
-  each machine path return gateway 404 (no UI, POST-only).
+- `GET /`, `GET /customers`, `GET /instances`, `GET /api-keys`,
+  `GET /billing`, `GET /settings`, `GET /console`, `GET /portal`,
+  `GET /oauth2/...` and `GET` on each machine path return gateway
+  404 (no UI, POST-only).
 - `POST /api/v1/usage-events:batch` with `{}` or
   `{"events":[]}` returns metering's 400 `EMPTY_BATCH` (proves
   the request reached metering, not a gateway 404); an

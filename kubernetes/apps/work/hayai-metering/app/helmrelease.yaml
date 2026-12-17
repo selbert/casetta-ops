@@ -89,14 +89,17 @@ spec:
           app:
             image:
               repository: ghcr.io/selbert/hayai-metering
-              # Native image pinned to metering release 1.9.0
-              # (reconciliation report and configurable
-              # multi-tier volume pricing, on top of 1.8.0).
+              # Native image pinned to metering release 1.10.0
+              # (portal-user management from the operator UI,
+              # add tenant/environment to an existing customer,
+              # and the metering Helm chart, on top of 1.9.0).
               # Verified publicly pullable from GHCR before
               # this pin (digest
-              # sha256:32542d6888e1b095f6245335669adebaff0154d7a9ebc937ae9d69a856a0fa7b).
-              # Never latest. Rollback: native-v1.8.0.
-              tag: native-v1.9.0
+              # sha256:cc9c5e5375fbcafa1db07703fad861aac2a9e1e76d8c6463145dcffef3488173).
+              # Flyway V12 (portal-user audit actions) applies
+              # at startup from 1.9.0; watch startup logs.
+              # Never latest. Rollback: native-v1.9.0.
+              tag: native-v1.10.0
             env:
               TZ: Europe/Zurich
               # Graceful shutdown window inside the 60s pod

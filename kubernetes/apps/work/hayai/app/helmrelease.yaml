@@ -162,6 +162,18 @@ spec:
               APP_TENANCY_TENANT_HAYAI_TEST_SCOPES: detect,validate,parse,convert
               APP_TENANCY_TENANT_HAYAI_TEST_ENVIRONMENT: test
               APP_TENANCY_TENANT_HAYAI_TEST_COMPANY_ID: hayai-test
+              # Agent MCP + instructions (hayai #361):
+              # GET /api/v1/agent/instructions and
+              # POST /api/v1/agent/mcp, machine Bearer JWT only
+              # (securitypolicy.yaml hayai-api rules, any
+              # registered tenant scope). Explicitly OFF:
+              # app.agent.enabled defaults off and this env keeps
+              # it off until Thomas enables it in a small
+              # manual-merge PR after an image containing the
+              # agent surface is pinned above. While off the app
+              # answers 404 on both paths; gateway authorization
+              # alone exposes nothing. Rollback: back to "false".
+              APP_AGENT_ENABLED: "false"
             probes:
               liveness: &probes
                 enabled: true
@@ -240,6 +252,13 @@ spec:
     #   forwarded-token JWT validation + per-operation authorization.
     # - hayai-api: /api with an Authorization header, machine Bearer
     #   JWT (app-password exchange) + per-operation authorization.
+    #   Agent paths /api/v1/agent/instructions (GET) and
+    #   /api/v1/agent/mcp (POST) ride this same /api prefix +
+    #   Authorization match (hayai #361); securitypolicy.yaml
+    #   authorizes them for any tenant scope, app.agent.enabled
+    #   is explicitly off above, header stripping below is
+    #   unchanged and no route timeout is set (as for
+    #   /api/v1/documents/*). See ../EXPOSURE.md.
     # - hayai-api-anonymous: remaining /api (no header, no cookie)
     #   -> 401 JSON direct response, never a login redirect.
     # Header matches give the first two /api routes precedence over

@@ -424,3 +424,77 @@ spec:
           path: {type: RegularExpression, value: "^/api/v1/documents/convert(/[^?]*)?([?].*)?$"}
         principal:
           jwt: {provider: hayai-api, scopes: ["hayai:convert"]}
+      # Agent MCP + instructions (hayai #361): machine provider
+      # only (hayai-api Bearer JWT; no browser/OIDC agent route).
+      # Manifest authenticated decision: any registered tenant
+      # scope (detect/validate/parse/convert) may read the
+      # instructions and call the MCP endpoint; the app still
+      # enforces per-tool scope/tenancy and answers 404 while
+      # app.agent.enabled is off (explicit env in helmrelease.yaml).
+      # One rule per scope, mirroring allow-formats-*: Envoy
+      # principal scopes are not an any-of list here. Exact paths
+      # plus optional query only -- no subpath widening. Tenant/
+      # company/environment/scopes/actor headers come from the
+      # hayai-api claimToHeaders above; client copies of
+      # issuer/audience/gateway-assertion/customer headers are
+      # stripped on the hayai-api route in helmrelease.yaml, and
+      # that route's /api PathPrefix + Authorization-header match
+      # already covers these paths (anonymous /api still 401s).
+      # No route timeout is set on /api today, so none is added
+      # here either (consistent with /api/v1/documents/*).
+      - name: allow-agent-instructions-detect
+        action: Allow
+        operation:
+          methods: [GET]
+          path: {type: RegularExpression, value: "^/api/v1/agent/instructions([?].*)?$"}
+        principal:
+          jwt: {provider: hayai-api, scopes: ["hayai:detect"]}
+      - name: allow-agent-instructions-validate
+        action: Allow
+        operation:
+          methods: [GET]
+          path: {type: RegularExpression, value: "^/api/v1/agent/instructions([?].*)?$"}
+        principal:
+          jwt: {provider: hayai-api, scopes: ["hayai:validate"]}
+      - name: allow-agent-instructions-parse
+        action: Allow
+        operation:
+          methods: [GET]
+          path: {type: RegularExpression, value: "^/api/v1/agent/instructions([?].*)?$"}
+        principal:
+          jwt: {provider: hayai-api, scopes: ["hayai:parse"]}
+      - name: allow-agent-instructions-convert
+        action: Allow
+        operation:
+          methods: [GET]
+          path: {type: RegularExpression, value: "^/api/v1/agent/instructions([?].*)?$"}
+        principal:
+          jwt: {provider: hayai-api, scopes: ["hayai:convert"]}
+      - name: allow-agent-mcp-detect
+        action: Allow
+        operation:
+          methods: [POST]
+          path: {type: RegularExpression, value: "^/api/v1/agent/mcp([?].*)?$"}
+        principal:
+          jwt: {provider: hayai-api, scopes: ["hayai:detect"]}
+      - name: allow-agent-mcp-validate
+        action: Allow
+        operation:
+          methods: [POST]
+          path: {type: RegularExpression, value: "^/api/v1/agent/mcp([?].*)?$"}
+        principal:
+          jwt: {provider: hayai-api, scopes: ["hayai:validate"]}
+      - name: allow-agent-mcp-parse
+        action: Allow
+        operation:
+          methods: [POST]
+          path: {type: RegularExpression, value: "^/api/v1/agent/mcp([?].*)?$"}
+        principal:
+          jwt: {provider: hayai-api, scopes: ["hayai:parse"]}
+      - name: allow-agent-mcp-convert
+        action: Allow
+        operation:
+          methods: [POST]
+          path: {type: RegularExpression, value: "^/api/v1/agent/mcp([?].*)?$"}
+        principal:
+          jwt: {provider: hayai-api, scopes: ["hayai:convert"]}

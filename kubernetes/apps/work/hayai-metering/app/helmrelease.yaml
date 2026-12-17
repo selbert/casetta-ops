@@ -130,7 +130,7 @@ spec:
               # dev tenant, receive email, sign in to portal.
               # Rollback: remove this env (portal-user email
               # actions fail closed, nothing else affected).
-              METERING_AUTHENTIK_PORTAL_RECOVERY_EMAIL_STAGE: 22b5d8b6-fc60-4cd5-b680-cfa89d717d9f
+              METERING_AUTHENTIK_PORTAL_RECOVERY_EMAIL_STAGE: 22b5d8b6-fc60-4cd5-b680-cfa89d717d9f # ggignore -- non-secret Authentik stage UUID (identifier only, grants nothing)
               # Postgres persistence + Quarkus Flyway
               # migrate-at-start are the fail-closed defaults:
               # do NOT set METERING_PERSISTENCE_MODE or

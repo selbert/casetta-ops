@@ -14,9 +14,10 @@ production login.
   route `auth-staging.devtom.ch` (envoy-internal only; no public
   hostname, no Cloudflare tunnel).
 - The Flux Kustomization `authentik-staging` is **`suspend: true`**.
-  Merging this change creates only the namespace and the suspended
-  Kustomization. Nothing deploys until Thomas creates the staging
-  secrets and unsuspends it manually.
+  Merging this change creates only the namespace, the HelmRepository
+  (chart index only) and the suspended Kustomization. Nothing
+  deploys until Thomas creates the staging secrets and unsuspends
+  it manually.
 - No production Authentik, gateway, DNS, secret or blueprint file is
   edited. No production data, users or secrets are copied to staging.
 
@@ -32,7 +33,8 @@ not need them.
    (`openssl rand -base64 60`) and `POSTGRES_PASSWORD`
    (`openssl rand -base64 36`). Do not copy production values.
 2. Merge this PR manually (Authentik change: never auto-merge).
-3. Verify only the namespace and suspended Kustomization exist:
+3. Verify only the namespace, HelmRepository and suspended
+   Kustomization exist:
    `kubectl get ns hayai-staging` and
    `kubectl -n hayai-staging get kustomization authentik-staging`
    (expected: `SUSPENDED=True`, no Authentik pods yet).

@@ -2,7 +2,8 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
-  - ./helmrepository.yaml
+  # helmrepository.yaml is applied by ../../kustomization.yaml, outside
+  # this suspended app; see the comment there.
   - ./externalsecret.yaml
   - ./pvc.yaml
   - ./helmrelease.yaml

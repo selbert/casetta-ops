@@ -9,8 +9,8 @@ Three hostnames, one surface each, no overlap:
 
 | Hostname | Surface | Auth |
 |---|---|---|
-| `admin.hayai.ch` | Operator UI only (`/`, `/customers*`, `/instances*`, `/licenses*`, `/api-keys*`, `/billing*` incl. price-plans/reconciliation/usage/thresholds, `/expiry*`, `/audit*`, `/settings*`, `/agent*` read-only MCP, config-gated off, `/oauth2*`) | Authentik OIDC, group `hayai-metering-admins` |
-| `portal.hayai.ch` | Public login/contact root (`GET /` only, no customer data) + customer console (`/console*` incl. `/console/agent*` read-only MCP and `/console/instructions/mcp`, config-gated off, `/oauth2*`) | Root public; console Authentik OIDC, groups `hayai-customer-admins` / `hayai-customer-viewers`, tenants/company/environment from verified `hayai_tenant_ids`/`hayai_company_id`/`hayai_environment` claims |
+| `admin.hayai.ch` | Operator UI only (`/`, `/customers*`, `/instances*`, `/licenses*`, `/api-keys*`, `/billing*` incl. price-plans/reconciliation/usage/thresholds, `/expiry*`, `/audit*`, `/settings*`, `/agent*` read-only MCP, enabled, `/oauth2*`) | Authentik OIDC, group `hayai-metering-admins` |
+| `portal.hayai.ch` | Public login/contact root (`GET /` only, no customer data) + customer console (`/console*` incl. `/console/agent*` read-only MCP and `/console/instructions/mcp`, enabled, `/oauth2*`) | Root public; console Authentik OIDC, groups `hayai-customer-admins` / `hayai-customer-viewers`, tenants/company/environment from verified `hayai_tenant_ids`/`hayai_company_id`/`hayai_environment` claims |
 | `metering.hayai.ch` | Machine API only (three exact POST paths below) | Per-instance Ed25519 signature in the request body, verified by metering. No OIDC, no admin token, no UI, **no MCP** |
 
 The machine paths, exactly as metering implements them
@@ -88,42 +88,31 @@ portal, `X-Hayai-Customer-*` on admin, `X-Admin-Token` and
 separate agent HTTPRoutes: a second route would need its own
 policy and could drift from the console/operator contract.
 
-**Both surfaces ship OFF.** `app/helmrelease.yaml` sets
-`METERING_AGENT_CUSTOMER_ENABLED: "false"` and
-`METERING_AGENT_OPERATOR_ENABLED: "false"` explicitly (the app
+**Both surfaces are enabled** by Thomas's decision on
+2026-12-17. `app/helmrelease.yaml` sets
+`METERING_AGENT_CUSTOMER_ENABLED: "true"` and
+`METERING_AGENT_OPERATOR_ENABLED: "true"` explicitly (the app
 default in `metering.agent.customer-enabled` /
-`metering.agent.operator-enabled` is also off; the explicit env
-wins over any same-named field arriving via the
-`hayai-metering-secret` envFrom, so a stray 1Password field cannot
-enable a surface). While off, an authenticated request to either
-MCP/instructions path gets metering's own 404 — that is the
-expected, fail-closed state, not a routing failure. Unauthenticated
-requests still redirect to the Authentik login at the gateway
-(browser OIDC; headless agent authentication is an open decision
-on #121, not solved by these routes).
+`metering.agent.operator-enabled` remains off for
+customer-hosted deployments; the explicit env wins over any
+same-named field arriving via the `hayai-metering-secret`
+envFrom, so a stray 1Password field cannot change a surface).
+Metering `native-v2.0.0`, containing PR #140, is the pinned
+image. Unauthenticated requests still redirect to the
+Authentik login at the gateway (browser OIDC; headless agent
+authentication is an open decision on #121, not solved by
+these routes).
 
-### Enablement (Thomas's decision, per surface)
+### Enablement state and rollback
 
-Do not enable either surface until all of these hold, then flip
-only the surface(s) Thomas approved:
-
-1. A metering release containing PR #140 is pinned in
-   `app/helmrelease.yaml` and deployed healthy (the routes alone
-   expose nothing while the flags are off, so this PR can merge
-   before that release).
-2. Thomas explicitly decides: customer on/off, operator on/off
-   (they are independent; customer-first and operator-first are
-   both defensible — see #121), and accepts that browser-OIDC is
-   the only agent authentication for now.
-3. Change the approved flag(s) to `"true"` in
-   `app/helmrelease.yaml` in a small manual-merge PR. These are
-   plain booleans in git, never 1Password/ExternalSecret values.
-   Flux rolls the pods; no Authentik, DNS or tunnel change is
-   needed.
-4. Run the MCP smoke checklist below immediately after rollout.
-   Rollback is flipping the flag back to `"false"` (app 404,
-   routes inert); reverting the route PR is only needed to remove
-   `/agent` routing entirely.
+The gateway routes merged in casetta #1145 while both flags
+were `"false"`; this enablement change flips only the two
+plain booleans in git, never 1Password/ExternalSecret values.
+Flux rolls the pods; no Authentik, DNS or tunnel change is
+needed. Run the MCP smoke checklist below immediately after
+rollout. Rollback is flipping either flag back to `"false"`
+(app 404 for that surface, routes inert); reverting the route
+PR is only needed to remove `/agent` routing entirely.
 
 Still open on #121, not decided by this change: write tools
 (permanently UI-only vs per-tool opt-in), headless (non-browser)
@@ -344,14 +333,13 @@ Browser surfaces:
   credentials again (no silent re-login); this requires the
   provider invalidation flow above.
 
-MCP agent surfaces (#121; run the disabled checks after this PR
-merges, the enabled checks only after Thomas's enablement flip):
+MCP agent surfaces (#121; both enabled 2026-12-17 — run the
+enabled checks immediately after rollout):
 
-- While disabled (default): signed-in customer
-  `GET /console/agent/instructions` and signed-in operator
-  `GET /agent/instructions` return metering's 404 (not a gateway
-  404, not data); unauthenticated requests to both MCP paths
-  redirect to the Authentik login like the rest of the surface.
+- Unauthenticated requests to both MCP paths redirect to the
+  Authentik login like the rest of the surface. If a surface is
+  rolled back to `"false"`, its signed-in instructions path
+  returns metering's 404 (not a gateway 404, not data).
 - Enabled customer: viewer and admin sessions both get
   `GET /console/agent/instructions` 200 and a JSON-RPC
   `initialize` + `tools/list` on `POST /console/agent/mcp`

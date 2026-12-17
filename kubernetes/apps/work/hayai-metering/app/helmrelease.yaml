@@ -89,17 +89,17 @@ spec:
           app:
             image:
               repository: ghcr.io/selbert/hayai-metering
-              # Native image pinned to metering release 1.11.0
-              # (instance creation from the operator UI and the
-              # responsive portal-users table fix, on top of
-              # 1.10.0).
+              # Native image pinned to metering release 2.0.0
+              # (Customer -> Environment operator UX with clean
+              # route cutover, read-only MCP surfaces config-gated
+              # off by default, on top of 1.11.0). The admin
+              # /instances and /api-keys gateway routes merged in
+              # casetta #1144 before this pin.
               # Verified publicly pullable from GHCR before
               # this pin (digest
-              # sha256:be54de7db77800426b7243e1102830aaa93086e878fe281e9cc7467a6aea9122).
-              # Flyway V13 (instance-create audit action) applies
-              # at startup from 1.10.0; watch startup logs.
-              # Never latest. Rollback: native-v1.10.0.
-              tag: native-v1.11.0
+              # sha256:29cc678178460181381a52a39e1ea63ceabc9389382b68f21d3f38f6dcf78c6f).
+              # Never latest. Rollback: native-v1.11.0.
+              tag: native-v2.0.0
             env:
               TZ: Europe/Zurich
               # Graceful shutdown window inside the 60s pod

@@ -9,9 +9,9 @@ Three hostnames, one surface each, no overlap:
 
 | Hostname | Surface | Auth |
 |---|---|---|
-| `admin.hayai.ch` | Operator UI only (`/`, `/customers*`, `/instances*`, `/licenses*`, `/api-keys*`, `/billing*` incl. price-plans/reconciliation/usage/thresholds, `/expiry*`, `/audit*`, `/settings*`, `/oauth2*`) | Authentik OIDC, group `hayai-metering-admins` |
-| `portal.hayai.ch` | Public login/contact root (`GET /` only, no customer data) + customer console (`/console*`, `/oauth2*`) | Root public; console Authentik OIDC, groups `hayai-customer-admins` / `hayai-customer-viewers`, tenants/company/environment from verified `hayai_tenant_ids`/`hayai_company_id`/`hayai_environment` claims |
-| `metering.hayai.ch` | Machine API only (three exact POST paths below) | Per-instance Ed25519 signature in the request body, verified by metering. No OIDC, no admin token, no UI |
+| `admin.hayai.ch` | Operator UI only (`/`, `/customers*`, `/instances*`, `/licenses*`, `/api-keys*`, `/billing*` incl. price-plans/reconciliation/usage/thresholds, `/expiry*`, `/audit*`, `/settings*`, `/agent*` read-only MCP, config-gated off, `/oauth2*`) | Authentik OIDC, group `hayai-metering-admins` |
+| `portal.hayai.ch` | Public login/contact root (`GET /` only, no customer data) + customer console (`/console*` incl. `/console/agent*` read-only MCP and `/console/instructions/mcp`, config-gated off, `/oauth2*`) | Root public; console Authentik OIDC, groups `hayai-customer-admins` / `hayai-customer-viewers`, tenants/company/environment from verified `hayai_tenant_ids`/`hayai_company_id`/`hayai_environment` claims |
+| `metering.hayai.ch` | Machine API only (three exact POST paths below) | Per-instance Ed25519 signature in the request body, verified by metering. No OIDC, no admin token, no UI, **no MCP** |
 
 The machine paths, exactly as metering implements them
 (`UsageEventsResource`, `LicensesResource` in hayai-metering):
@@ -63,6 +63,72 @@ safe unauthenticated GET on the machine hostname by design,
 so backend/machine health remains metering's silent-instance
 alerting plus the pod probes — do not add a health path
 (`/q/*` must never be routed).
+
+## Read-only MCP agent surfaces (hayai-metering #121, PR #140)
+
+Two stateless MCP Streamable HTTP endpoints, split by audience,
+read-only tools only (no API-key/licence/price-plan/settings
+writes; metadata only, never secrets). Full contract:
+`docs/AGENT-MCP.md` in hayai-metering.
+
+| Surface | Routed path | Identity |
+|---|---|---|
+| Customer | `POST https://portal.hayai.ch/console/agent/mcp`, `GET https://portal.hayai.ch/console/agent/instructions`, guide page `/console/instructions/mcp` | Existing portal OIDC (`hayai-portal` route): customer admin or viewer, tenant/company/environment only from the sign-in claims, never from tool arguments |
+| Operator | `POST https://admin.hayai.ch/agent/mcp`, `GET https://admin.hayai.ch/agent/instructions` | Existing operator OIDC (`hayai-metering-operator` route): `hayai-metering-admins` only |
+| Machine | **none** — `metering.hayai.ch` never routes `/agent*` or `/console*` | n/a |
+
+Routing needs no new SecurityPolicy, provider, scope mapping or
+secret: the customer paths already ride the `/console` PathPrefix
+on the `hayai-portal` HTTPRoute, and `/agent` is one more match on
+the existing operator rule in `app/helmrelease.yaml`. Both inherit
+their route-level OIDC SecurityPolicy, gateway assertion header
+injection, identity-header stripping (`X-Hayai-Operator-*` on
+portal, `X-Hayai-Customer-*` on admin, `X-Admin-Token` and
+`Authorization` on both) and the 120s route timeout. Do not create
+separate agent HTTPRoutes: a second route would need its own
+policy and could drift from the console/operator contract.
+
+**Both surfaces ship OFF.** `app/helmrelease.yaml` sets
+`METERING_AGENT_CUSTOMER_ENABLED: "false"` and
+`METERING_AGENT_OPERATOR_ENABLED: "false"` explicitly (the app
+default in `metering.agent.customer-enabled` /
+`metering.agent.operator-enabled` is also off; the explicit env
+wins over any same-named field arriving via the
+`hayai-metering-secret` envFrom, so a stray 1Password field cannot
+enable a surface). While off, an authenticated request to either
+MCP/instructions path gets metering's own 404 — that is the
+expected, fail-closed state, not a routing failure. Unauthenticated
+requests still redirect to the Authentik login at the gateway
+(browser OIDC; headless agent authentication is an open decision
+on #121, not solved by these routes).
+
+### Enablement (Thomas's decision, per surface)
+
+Do not enable either surface until all of these hold, then flip
+only the surface(s) Thomas approved:
+
+1. A metering release containing PR #140 is pinned in
+   `app/helmrelease.yaml` and deployed healthy (the routes alone
+   expose nothing while the flags are off, so this PR can merge
+   before that release).
+2. Thomas explicitly decides: customer on/off, operator on/off
+   (they are independent; customer-first and operator-first are
+   both defensible — see #121), and accepts that browser-OIDC is
+   the only agent authentication for now.
+3. Change the approved flag(s) to `"true"` in
+   `app/helmrelease.yaml` in a small manual-merge PR. These are
+   plain booleans in git, never 1Password/ExternalSecret values.
+   Flux rolls the pods; no Authentik, DNS or tunnel change is
+   needed.
+4. Run the MCP smoke checklist below immediately after rollout.
+   Rollback is flipping the flag back to `"false"` (app 404,
+   routes inert); reverting the route PR is only needed to remove
+   `/agent` routing entirely.
+
+Still open on #121, not decided by this change: write tools
+(permanently UI-only vs per-tool opt-in), headless (non-browser)
+agent authentication, and whether customer-hosted metering ever
+defaults MCP on (recommendation: opt-in, off by default).
 
 ## Preconditions
 
@@ -278,6 +344,35 @@ Browser surfaces:
   credentials again (no silent re-login); this requires the
   provider invalidation flow above.
 
+MCP agent surfaces (#121; run the disabled checks after this PR
+merges, the enabled checks only after Thomas's enablement flip):
+
+- While disabled (default): signed-in customer
+  `GET /console/agent/instructions` and signed-in operator
+  `GET /agent/instructions` return metering's 404 (not a gateway
+  404, not data); unauthenticated requests to both MCP paths
+  redirect to the Authentik login like the rest of the surface.
+- Enabled customer: viewer and admin sessions both get
+  `GET /console/agent/instructions` 200 and a JSON-RPC
+  `initialize` + `tools/list` on `POST /console/agent/mcp`
+  listing only the read-only `hayai_my_*` /
+  `hayai_explain_refusal` tools; `hayai_my_usage` returns only
+  the signed-in tenant's usage, a crafted `tenantId` argument is
+  refused, and no result contains an API-key secret, licence
+  token, app password or subject/credential hash.
+- Enabled operator: admin session gets
+  `GET /agent/instructions` 200 and `tools/list` with only the
+  read-only operator tools; a non-admin session gets gateway 403;
+  a customer session on `admin.hayai.ch/agent/mcp` never reaches
+  metering data, and an operator session on
+  `portal.hayai.ch/console/agent/mcp` gets 403 (no impersonation).
+- Forged `X-Hayai-Customer-*` / `X-Hayai-Operator-*` /
+  `X-Hayai-Gateway-Assertion` headers on either MCP path (no
+  session, and with a non-privileged session) change nothing;
+  `GET .../mcp` answers 405, an unknown tool/method is refused
+  with a stable code, and `/console/instructions/mcp` renders the
+  guide page for a signed-in customer only.
+
 Machine surface (`metering.hayai.ch`):
 
 - `GET /`, `GET /customers`, `GET /instances`, `GET /api-keys`,
@@ -314,6 +409,12 @@ Path isolation, all hostnames:
 - The machine POST paths return gateway 404 on `admin.` and
   `portal.`; the browser paths return gateway 404 on
   `metering.`.
+- MCP path isolation: `/agent/mcp` and `/agent/instructions`
+  return gateway 404 on `portal.` and `metering.`;
+  `/console/agent/mcp`, `/console/agent/instructions` and
+  `/console/instructions/mcp` return gateway 404 on `admin.` and
+  `metering.` — with and without a session. There is no MCP
+  endpoint on the machine hostname in any state.
 - Direct in-cluster call to the metering Service with forged
   identity headers but no assertion secret is refused by
   metering (401/403), and from a non-work namespace cannot

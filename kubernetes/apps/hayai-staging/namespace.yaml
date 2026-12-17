@@ -1,0 +1,10 @@
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: hayai-staging
+  labels:
+    hayai.ch/environment: staging
+    hayai.ch/data-classification: synthetic-only
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled

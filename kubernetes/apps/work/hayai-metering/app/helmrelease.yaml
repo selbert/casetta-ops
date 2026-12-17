@@ -91,8 +91,8 @@ spec:
               repository: ghcr.io/selbert/hayai-metering
               # Native image pinned to metering release 2.0.0
               # (Customer -> Environment operator UX with clean
-              # route cutover, read-only MCP surfaces config-gated
-              # off by default, on top of 1.11.0). The admin
+              # route cutover, read-only MCP surfaces, on top of
+              # 1.11.0). The admin
               # /instances and /api-keys gateway routes merged in
               # casetta #1144 before this pin.
               # Verified publicly pullable from GHCR before
@@ -167,20 +167,16 @@ spec:
               # PR #140): customer POST /console/agent/mcp +
               # GET /console/agent/instructions, operator
               # POST /agent/mcp + GET /agent/instructions.
-              # Explicitly OFF here (app default is also off; the
-              # explicit env wins over any same-named field in
-              # hayai-metering-secret envFrom, so a stray 1Password
-              # field cannot enable a surface). Do NOT flip to
-              # "true" without Thomas's enablement decision, a
-              # metering image containing #140 pinned above, and
-              # the MCP smoke checklist in ../EXPOSURE.md.
-              # Enablement is then a one-line change per surface
-              # in this file (manual merge), never an
-              # ExternalSecret/1Password value: these are plain
-              # booleans, not secrets. Rollback: back to "false"
-              # (surface answers app 404; routes stay inert).
-              METERING_AGENT_CUSTOMER_ENABLED: "false"
-              METERING_AGENT_OPERATOR_ENABLED: "false"
+              # Enabled by Thomas's decision 2026-12-17 (both
+              # surfaces). Explicit env wins over any same-named
+              # field in hayai-metering-secret envFrom, so a stray
+              # 1Password field cannot change a surface. These are
+              # plain booleans in git, never ExternalSecret/
+              # 1Password values. Run the MCP smoke checklist in
+              # ../EXPOSURE.md after rollout. Rollback: back to
+              # "false" per surface (app 404; routes stay inert).
+              METERING_AGENT_CUSTOMER_ENABLED: "true"
+              METERING_AGENT_OPERATOR_ENABLED: "true"
               QUARKUS_REST_CSRF_TOKEN_SIGNATURE_KEY:
                 valueFrom:
                   secretKeyRef:
@@ -327,11 +323,11 @@ spec:
     # Three hostnames, one surface each (Thomas's decision
     # 2026-12-14; runbook ../EXPOSURE.md):
     # - admin.hayai.ch: operator UI only, OIDC SecurityPolicy
-    #   (incl. /agent read-only MCP, config-gated off, #121).
+    #   (incl. /agent read-only MCP, enabled, #121).
     # - portal.hayai.ch: public login/contact root only;
     #   /console customer self-service behind OIDC SecurityPolicy
     #   (incl. /console/agent read-only MCP + the
-    #   /console/instructions/mcp guide page, config-gated off).
+    #   /console/instructions/mcp guide page, enabled).
     # - metering.hayai.ch: machine API only (customer-hosted
     #   Hayai reporters), NO UI, NO admin API, NO OIDC. Auth is
     #   the per-instance Ed25519 signature inside every
@@ -488,9 +484,8 @@ spec:
               # SecurityPolicy (hayai-metering-admins only),
               # gateway assertion, header stripping and 120s
               # timeout apply unchanged; no new policy, provider
-              # or secret. The app surface is config-gated OFF
-              # (METERING_AGENT_OPERATOR_ENABLED above) and
-              # answers 404 until Thomas enables it. Admin host
+              # or secret. The app surface is enabled
+              # (METERING_AGENT_OPERATOR_ENABLED above). Admin host
               # only: never add to portal/metering routes (no
               # MCP on the machine API host, ever).
               - path:
@@ -720,9 +715,8 @@ spec:
               # tenant/company/environment claims), gateway
               # assertion, header stripping and 120s timeout
               # apply unchanged; tenant comes only from the
-              # sign-in. The app surface is config-gated OFF
-              # (METERING_AGENT_CUSTOMER_ENABLED above) and
-              # answers 404 until Thomas enables it. Do not add
+              # sign-in. The app surface is enabled
+              # (METERING_AGENT_CUSTOMER_ENABLED above). Do not add
               # a separate public/agent route: a second route
               # would need its own SecurityPolicy and could
               # drift from the console contract.

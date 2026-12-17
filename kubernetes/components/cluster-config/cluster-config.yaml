@@ -1,0 +1,7 @@
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: cluster-config
+data:
+  CLUSTER_DOMAIN: "devtom.ch"

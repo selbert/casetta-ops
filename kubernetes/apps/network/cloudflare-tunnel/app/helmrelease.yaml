@@ -68,8 +68,8 @@ spec:
               # hayai.ch (additive, devtom wildcard below unchanged):
               # explicit hostnames only, no *.hayai.ch wildcard, so no
               # other hayai subdomain can reach the cluster. Same origin
-              # as devtom: originServerName stays external.${SECRET_DOMAIN}
-              # so cloudflared validates the existing *.${SECRET_DOMAIN}
+              # as devtom: originServerName stays external.${CLUSTER_DOMAIN}
+              # so cloudflared validates the existing *.${CLUSTER_DOMAIN}
               # Envoy certificate; the hayai Host header is preserved and
               # Envoy routes on it. No hayai origin certificate needed
               # (Cloudflare edge terminates public TLS for the zone).
@@ -82,12 +82,12 @@ spec:
               - hostname: "app.hayai.ch"
                 originRequest:
                   http2Origin: true
-                  originServerName: external.${SECRET_DOMAIN}
+                  originServerName: external.${CLUSTER_DOMAIN}
                 service: https://envoy-external.{{ .Release.Namespace }}.svc.cluster.local:443
               - hostname: "auth.hayai.ch"
                 originRequest:
                   http2Origin: true
-                  originServerName: external.${SECRET_DOMAIN}
+                  originServerName: external.${CLUSTER_DOMAIN}
                 service: https://envoy-external.{{ .Release.Namespace }}.svc.cluster.local:443
               # Metering surfaces (Thomas's hostname decision
               # 2026-12-14, see work/hayai-metering/EXPOSURE.md):
@@ -103,26 +103,26 @@ spec:
               # manage hayai.ch. TLS: Cloudflare edge terminates
               # public TLS for the zone, the tunnel carries it to
               # Envoy, originServerName validates the existing
-              # *.${SECRET_DOMAIN} Envoy certificate as above.
+              # *.${CLUSTER_DOMAIN} Envoy certificate as above.
               - hostname: "admin.hayai.ch"
                 originRequest:
                   http2Origin: true
-                  originServerName: external.${SECRET_DOMAIN}
+                  originServerName: external.${CLUSTER_DOMAIN}
                 service: https://envoy-external.{{ .Release.Namespace }}.svc.cluster.local:443
               - hostname: "portal.hayai.ch"
                 originRequest:
                   http2Origin: true
-                  originServerName: external.${SECRET_DOMAIN}
+                  originServerName: external.${CLUSTER_DOMAIN}
                 service: https://envoy-external.{{ .Release.Namespace }}.svc.cluster.local:443
               - hostname: "metering.hayai.ch"
                 originRequest:
                   http2Origin: true
-                  originServerName: external.${SECRET_DOMAIN}
+                  originServerName: external.${CLUSTER_DOMAIN}
                 service: https://envoy-external.{{ .Release.Namespace }}.svc.cluster.local:443
-              - hostname: "*.${SECRET_DOMAIN}"
+              - hostname: "*.${CLUSTER_DOMAIN}"
                 originRequest:
                   http2Origin: true
-                  originServerName: external.${SECRET_DOMAIN}
+                  originServerName: external.${CLUSTER_DOMAIN}
                 service: https://envoy-external.{{ .Release.Namespace }}.svc.cluster.local:443
               - service: http_status:404
     persistence:

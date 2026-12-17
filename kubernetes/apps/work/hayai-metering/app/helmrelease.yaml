@@ -426,6 +426,20 @@ spec:
               - path:
                   type: PathPrefix
                   value: /licenses
+              # Global operational queues added by metering #137
+              # (Customer -> Environment -> Instance model). The
+              # nested instance/license/API-key pages already ride
+              # /customers above; these two top-level queues deep-link
+              # to them. Same operator rule, so the existing OIDC
+              # SecurityPolicy, gateway assertion, header stripping
+              # and 120s timeout apply unchanged. Admin host only:
+              # never add to portal/metering routes.
+              - path:
+                  type: PathPrefix
+                  value: /instances
+              - path:
+                  type: PathPrefix
+                  value: /api-keys
               # /billing covers price-plans, reconciliation
               # (#111), usage export and thresholds (stacked
               # metering PRs) incl. their export.csv/json

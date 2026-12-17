@@ -166,12 +166,9 @@ spec:
               # GET /api/v1/agent/instructions and
               # POST /api/v1/agent/mcp, machine Bearer JWT only
               # (securitypolicy.yaml hayai-api rules, any
-              # registered tenant scope). Explicitly OFF:
-              # app.agent.enabled defaults off and this env keeps
-              # it off until Thomas enables it in a small
-              # manual-merge PR after an image containing the
-              # agent surface is pinned above and Thomas approved
-              # enablement for the Muse SaaS test (hayai #361).
+              # registered tenant scope). Explicitly ON for the
+              # Muse SaaS test (Thomas approved, hayai #361);
+              # Hayai 3.8.0 containing the surface is pinned above.
               # Rollback: back to "false" (app 404, routes inert).
               APP_AGENT_ENABLED: "true"
             probes:

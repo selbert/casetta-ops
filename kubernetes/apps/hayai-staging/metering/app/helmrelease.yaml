@@ -66,7 +66,8 @@ spec:
               TZ: Europe/Zurich
               QUARKUS_SHUTDOWN_TIMEOUT: 50s
               METERING_AUTHENTIK_MODE: http
-              METERING_AUTHENTIK_BASE_URL: https://auth-staging.devtom.ch
+              # In-cluster service DNS: auth-staging.devtom.ch is LAN-DNS only.
+              METERING_AUTHENTIK_BASE_URL: http://authentik-staging-server.hayai-staging.svc.cluster.local
               QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://hayai-metering-postgres.hayai-staging.svc.cluster.local:5432/hayai_metering
               QUARKUS_DATASOURCE_USERNAME: hayai_metering
               METERING_OPERATOR_ADMIN_GROUP: hayai-metering-admins

@@ -40,13 +40,23 @@ spec:
     - to:
         - podSelector: {}
     # Internal gateway only, for Authentik provisioning/token
-    # exchange and smoke checks against *-staging.devtom.ch. The
-    # envoy-internal LB address is declared in
-    # kubernetes/apps/network/envoy-gateway/app/envoy.yaml
-    # (lbipam.cilium.io/ips); keep this /32 in sync with it. No
-    # external egress, no external SMTP, no production namespace.
+    # exchange and seed/smoke checks against *-staging.devtom.ch.
+    # Jobs resolve the envoy-internal Service DNS name
+    # (envoy-internal.network.svc.cluster.local) and send the logical
+    # staging hostname as Host/TLS SNI, so no LAN DNS name and no
+    # LoadBalancer /32 egress is needed. No external egress, no
+    # external SMTP, no production namespace.
     - to:
-        - ipBlock: {cidr: 192.168.4.9/32}
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: network
+          podSelector:
+            matchLabels:
+              gateway.envoyproxy.io/owning-gateway-namespace: network
+            matchExpressions:
+              - key: gateway.envoyproxy.io/owning-gateway-name
+                operator: In
+                values: [envoy-internal]
       ports:
         - {protocol: TCP, port: 443}
     - to:

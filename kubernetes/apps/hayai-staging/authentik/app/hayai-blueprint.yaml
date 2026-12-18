@@ -5,8 +5,9 @@
 # atomically by the worker: groups, scope mappings, scope/portal
 # policies, password-only authentication + recovery flows, the four
 # OAuth2 providers/applications, synthetic users, the metering
-# provisioning service account + API token, and the staging brand's
-# flow pins. No manual Authentik UI setup and no
+# provisioning service account + API token, and the brand flow pins
+# (staging hostname brand + default-brand fallback, see the brand
+# entries at the end). No manual Authentik UI setup and no
 # blueprint-by-blueprint approval: Thomas creates the staging-only
 # 1Password secret values and merges the reviewed PR; Flux and this
 # blueprint do the rest. Re-applying is idempotent (state: present
@@ -866,10 +867,36 @@ data:
           expiring: false
           description: "Hayai staging metering provisioning (value from 1Password via ExternalSecret)"
           key: !Env HAYAI_STAGING_METERING_API_TOKEN
+      # Brand flow pins. Authentik selects the brand by request
+      # hostname (longest domain match wins) and falls back to the
+      # brand marked default when nothing matches. Browser traffic
+      # arrives as auth-staging.devtom.ch and gets the Hayai staging
+      # brand (visuals in brand-blueprint.yaml). In-cluster API
+      # callers do NOT: metering calls Authentik at the service DNS
+      # name authentik-staging-server.hayai-staging.svc.cluster.local
+      # (METERING_AUTHENTIK_BASE_URL in metering/app/helmrelease.yaml),
+      # so those requests resolve to the built-in default brand.
+      # The recovery_email API action reads flow_recovery from the
+      # request's brand and fails 400 "No recovery flow set." when it
+      # is empty (observed 2026-12-19: portal-user seeding died with
+      # 503 PORTAL_USER_CREATE_INCOMPLETE even though the staging
+      # brand above already had flow_recovery pinned). Pin the same
+      # staging flows on the default brand too -- flows only, its
+      # stock visuals stay untouched -- so recovery (and password-
+      # only authentication, no MFA in staging) works for every
+      # hostname this disposable staging instance is reached by.
       - model: authentik_brands.brand
         state: present
         identifiers: {domain: auth-staging.devtom.ch}
         attrs:
+          flow_authentication: !KeyOf flow-hayai-staging-authentication
+          flow_recovery: !KeyOf flow-hayai-staging-recovery
+          flow_invalidation: !Find [authentik_flows.flow, [slug, default-invalidation-flow]]
+      - model: authentik_brands.brand
+        state: present
+        identifiers: {domain: authentik-default}
+        attrs:
+          default: true
           flow_authentication: !KeyOf flow-hayai-staging-authentication
           flow_recovery: !KeyOf flow-hayai-staging-recovery
           flow_invalidation: !Find [authentik_flows.flow, [slug, default-invalidation-flow]]

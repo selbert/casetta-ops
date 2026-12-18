@@ -14,10 +14,15 @@ production login.
   route `auth-staging.devtom.ch` (envoy-internal only; no public
   hostname, no Cloudflare tunnel). The 2026.11 chart deploys no
   Redis; there is no Redis pod in staging.
-- The staging brand and its default authentication/invalidation
-  flows are pinned as code (`authentik/app/brand-blueprint.yaml`,
-  title "Hayai staging"), the same pattern production uses, so the
-  login page never depends on authentik's slug-sorted flow fallback.
+- A separate **Hayai brand** is added as code
+  (`authentik/app/brand-blueprint.yaml`), bound to the staging
+  hostname `auth-staging.devtom.ch` with production's logo,
+  favicon and palette (title "Hayai staging" so it cannot be
+  mistaken for production) and its authentication/invalidation
+  flows pinned. Authentik's built-in default brand is **not**
+  modified; it remains the fallback for any other hostname. The
+  flow pins keep the login page from depending on authentik's
+  slug-sorted flow fallback.
 - The Flux Kustomization `authentik-staging` was created
   **`suspend: true`** and is unsuspended by the follow-up change of
   2026-12-18 (hayai#510), after Thomas created the staging-only
@@ -158,9 +163,12 @@ flux get helmreleases -n hayai-staging
 ```
 
 Then reload `https://auth-staging.devtom.ch/` — once the worker's
-blueprint pass has completed, the redirect lands on
+blueprint pass has completed, the Hayai brand bound to that
+hostname applies and the redirect lands on
 `/if/flow/default-authentication-flow/` with the "Hayai staging"
-title and the login form. If pods are Ready, the worker log shows
+title, hayai. logo and the login form. The built-in default brand
+is untouched, so a different hostname still shows stock authentik
+branding. If pods are Ready, the worker log shows
 no blueprint error, and the page still 404s after a few minutes,
 force one blueprint rediscovery pass and recheck:
 

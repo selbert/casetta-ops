@@ -20,13 +20,14 @@ spec:
       version: 2026.11.0
       sourceRef: {kind: HelmRepository, name: authentik-staging}
   values:
-    # Only the staging brand/default-flow pin is mounted (see
-    # brand-blueprint.yaml). The hayai#357 blueprints (casetta
+    # Only the separate Hayai brand for auth-staging.devtom.ch is
+    # mounted (see brand-blueprint.yaml); authentik's built-in
+    # default brand is not modified. The hayai#357 blueprints (casetta
     # PR #1148, instantiate: "false") are mounted in staging only in
     # the follow-up manual step documented in
     # ../../docs/staging-authentik.md, after live-export reconciliation.
     blueprints:
-      configMaps: [authentik-staging-brand-blueprint]
+      configMaps: [authentik-staging-branding-blueprint]
     authentik:
       secret_key: file:///authentik-staging-secret/secret-key
       error_reporting: {enabled: false}
@@ -47,8 +48,14 @@ spec:
       volumes:
         - name: authentik-staging-secret
           secret: {secretName: authentik-staging-secret}
+        # Hayai brand logo/favicon SVGs; authentik resolves the
+        # relative media path branding/<file> under
+        # /data/media/public/ (same pattern as production).
+        - name: authentik-staging-branding-assets
+          configMap: {name: authentik-staging-branding-assets}
       volumeMounts:
         - {name: authentik-staging-secret, mountPath: /authentik-staging-secret, readOnly: true}
+        - {name: authentik-staging-branding-assets, mountPath: /data/media/public/branding, readOnly: true}
       resources:
         requests: {cpu: 50m, memory: 384Mi}
         limits: {memory: 768Mi}
@@ -63,8 +70,11 @@ spec:
       volumes:
         - name: authentik-staging-secret
           secret: {secretName: authentik-staging-secret}
+        - name: authentik-staging-branding-assets
+          configMap: {name: authentik-staging-branding-assets}
       volumeMounts:
         - {name: authentik-staging-secret, mountPath: /authentik-staging-secret, readOnly: true}
+        - {name: authentik-staging-branding-assets, mountPath: /data/media/public/branding, readOnly: true}
       resources:
         requests: {cpu: 50m, memory: 384Mi}
         limits: {memory: 768Mi}

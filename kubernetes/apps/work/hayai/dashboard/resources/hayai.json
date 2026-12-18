@@ -26,7 +26,7 @@
     {
       "id": 1,
       "type": "table",
-      "title": "Targets up (per pod)",
+      "title": "Hayai pods",
       "description": "Prometheus scrape status per pod: UP = last scrape succeeded, DOWN = last scrape failed.",
       "datasource": {
         "type": "prometheus",
@@ -35,7 +35,7 @@
       "gridPos": {
         "x": 0,
         "y": 0,
-        "w": 8,
+        "w": 6,
         "h": 6
       },
       "targets": [
@@ -44,7 +44,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "max by (job, pod) (up{job=~\"hayai|hayai-metering\"})",
+          "expr": "max by (pod) (up{job=\"hayai\"})",
           "format": "table",
           "instant": true,
           "legendFormat": "__auto",
@@ -59,12 +59,10 @@
               "Time": true
             },
             "indexByName": {
-              "job": 0,
-              "pod": 1,
-              "Value": 2
+              "pod": 0,
+              "Value": 1
             },
             "renameByName": {
-              "job": "Job",
               "pod": "Pod",
               "Value": "Status"
             }
@@ -85,36 +83,12 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "Job"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 130
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
-              "options": "Pod"
-            },
-            "properties": [
-              {
-                "id": "custom.width",
-                "value": 340
-              }
-            ]
-          },
-          {
-            "matcher": {
-              "id": "byName",
               "options": "Status"
             },
             "properties": [
               {
                 "id": "custom.width",
-                "value": 80
+                "value": 72
               },
               {
                 "id": "custom.align",
@@ -123,7 +97,7 @@
               {
                 "id": "custom.cellOptions",
                 "value": {
-                  "type": "color-text"
+                  "type": "color-background"
                 }
               },
               {
@@ -160,11 +134,131 @@
           ],
           "show": false
         },
-        "showHeader": true,
+        "showHeader": false,
         "sortBy": [
           {
             "desc": false,
-            "displayName": "Job"
+            "displayName": "Pod"
+          }
+        ]
+      }
+    },
+    {
+      "id": 25,
+      "type": "table",
+      "title": "Hayai metering pods",
+      "description": "Prometheus scrape status per pod: UP = last scrape succeeded, DOWN = last scrape failed.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${DS_PROMETHEUS}"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 0,
+        "w": 6,
+        "h": 6
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${DS_PROMETHEUS}"
+          },
+          "expr": "max by (pod) (up{job=\"hayai-metering\"})",
+          "format": "table",
+          "instant": true,
+          "legendFormat": "__auto",
+          "refId": "A"
+        }
+      ],
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true
+            },
+            "indexByName": {
+              "pod": 0,
+              "Value": 1
+            },
+            "renameByName": {
+              "pod": "Pod",
+              "Value": "Status"
+            }
+          }
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "align": "left",
+            "cellOptions": {
+              "type": "auto"
+            },
+            "filterable": false
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Status"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 72
+              },
+              {
+                "id": "custom.align",
+                "value": "center"
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-background"
+                }
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "0": {
+                        "color": "red",
+                        "index": 0,
+                        "text": "DOWN"
+                      },
+                      "1": {
+                        "color": "green",
+                        "index": 1,
+                        "text": "UP"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "cellHeight": "sm",
+        "footer": {
+          "countRows": false,
+          "fields": "",
+          "reducer": [
+            "sum"
+          ],
+          "show": false
+        },
+        "showHeader": false,
+        "sortBy": [
+          {
+            "desc": false,
+            "displayName": "Pod"
           }
         ]
       }
@@ -178,9 +272,9 @@
         "uid": "${DS_PROMETHEUS}"
       },
       "gridPos": {
-        "x": 8,
+        "x": 12,
         "y": 0,
-        "w": 16,
+        "w": 12,
         "h": 6
       },
       "targets": [

@@ -113,40 +113,40 @@ data:
         identifiers: {name: hayai-users}
         attrs: {is_superuser: false, parents: [], roles: []}
         permissions:
-          - {permission: view_group, role: !KeyOf role-hayai-metering-apikeys}
-          - {permission: add_user_to_group, role: !KeyOf role-hayai-metering-apikeys}
+          - {permission: authentik_core.view_group, role: !KeyOf role-hayai-metering-apikeys}
+          - {permission: authentik_core.add_user_to_group, role: !KeyOf role-hayai-metering-apikeys}
       - model: authentik_core.group
         state: present
         id: group-hayai-api-detect
         identifiers: {name: hayai-api-detect}
         attrs: {is_superuser: false, parents: [], roles: []}
         permissions:
-          - {permission: view_group, role: !KeyOf role-hayai-metering-apikeys}
-          - {permission: add_user_to_group, role: !KeyOf role-hayai-metering-apikeys}
+          - {permission: authentik_core.view_group, role: !KeyOf role-hayai-metering-apikeys}
+          - {permission: authentik_core.add_user_to_group, role: !KeyOf role-hayai-metering-apikeys}
       - model: authentik_core.group
         state: present
         id: group-hayai-api-validate
         identifiers: {name: hayai-api-validate}
         attrs: {is_superuser: false, parents: [], roles: []}
         permissions:
-          - {permission: view_group, role: !KeyOf role-hayai-metering-apikeys}
-          - {permission: add_user_to_group, role: !KeyOf role-hayai-metering-apikeys}
+          - {permission: authentik_core.view_group, role: !KeyOf role-hayai-metering-apikeys}
+          - {permission: authentik_core.add_user_to_group, role: !KeyOf role-hayai-metering-apikeys}
       - model: authentik_core.group
         state: present
         id: group-hayai-api-parse
         identifiers: {name: hayai-api-parse}
         attrs: {is_superuser: false, parents: [], roles: []}
         permissions:
-          - {permission: view_group, role: !KeyOf role-hayai-metering-apikeys}
-          - {permission: add_user_to_group, role: !KeyOf role-hayai-metering-apikeys}
+          - {permission: authentik_core.view_group, role: !KeyOf role-hayai-metering-apikeys}
+          - {permission: authentik_core.add_user_to_group, role: !KeyOf role-hayai-metering-apikeys}
       - model: authentik_core.group
         state: present
         id: group-hayai-api-convert
         identifiers: {name: hayai-api-convert}
         attrs: {is_superuser: false, parents: [], roles: []}
         permissions:
-          - {permission: view_group, role: !KeyOf role-hayai-metering-apikeys}
-          - {permission: add_user_to_group, role: !KeyOf role-hayai-metering-apikeys}
+          - {permission: authentik_core.view_group, role: !KeyOf role-hayai-metering-apikeys}
+          - {permission: authentik_core.add_user_to_group, role: !KeyOf role-hayai-metering-apikeys}
       - model: authentik_core.group
         state: present
         id: group-hayai-metering-admins
@@ -158,18 +158,18 @@ data:
         identifiers: {name: hayai-customer-admins}
         attrs: {is_superuser: false, parents: [], roles: []}
         permissions:
-          - {permission: view_group, role: !KeyOf role-hayai-metering-portal-users}
-          - {permission: add_user_to_group, role: !KeyOf role-hayai-metering-portal-users}
-          - {permission: remove_user_from_group, role: !KeyOf role-hayai-metering-portal-users}
+          - {permission: authentik_core.view_group, role: !KeyOf role-hayai-metering-portal-users}
+          - {permission: authentik_core.add_user_to_group, role: !KeyOf role-hayai-metering-portal-users}
+          - {permission: authentik_core.remove_user_from_group, role: !KeyOf role-hayai-metering-portal-users}
       - model: authentik_core.group
         state: present
         id: group-hayai-customer-viewers
         identifiers: {name: hayai-customer-viewers}
         attrs: {is_superuser: false, parents: [], roles: []}
         permissions:
-          - {permission: view_group, role: !KeyOf role-hayai-metering-portal-users}
-          - {permission: add_user_to_group, role: !KeyOf role-hayai-metering-portal-users}
-          - {permission: remove_user_from_group, role: !KeyOf role-hayai-metering-portal-users}
+          - {permission: authentik_core.view_group, role: !KeyOf role-hayai-metering-portal-users}
+          - {permission: authentik_core.add_user_to_group, role: !KeyOf role-hayai-metering-portal-users}
+          - {permission: authentik_core.remove_user_from_group, role: !KeyOf role-hayai-metering-portal-users}
       - model: authentik_providers_oauth2.scopemapping
         state: present
         id: mapping-browser-detect
@@ -467,7 +467,7 @@ data:
           token_expiry: hours=48
           activate_user_on_success: false
         permissions:
-          - {permission: view_emailstage, role: !KeyOf role-hayai-metering-portal-users}
+          - {permission: authentik_stages_email.view_emailstage, role: !KeyOf role-hayai-metering-portal-users}
       - model: authentik_stages_prompt.prompt
         state: present
         id: prompt-staging-password

@@ -10,6 +10,11 @@ import base64, hashlib, http.client, json, os, socket, ssl, time, urllib.error, 
 NS = "hayai-staging"
 METERING = "http://hayai-metering-app.hayai-staging.svc.cluster.local:8080"
 MAILPIT = "http://mailpit.hayai-staging.svc.cluster.local:8025"
+# Seed calls the Authentik API directly over plain HTTP on the
+# in-cluster Service (explicit port 80): bearer-token API traffic
+# needs no gateway, TLS or LAN DNS name. AUTH below stays the
+# logical https identity smoke asserts on through the gateway.
+AUTH_SERVICE = "http://authentik-staging-server.hayai-staging.svc.cluster.local:80"
 AUTH = "https://auth-staging.devtom.ch"
 APP = "https://app-staging.devtom.ch"
 ADMIN_HOST = "https://admin-staging.devtom.ch"

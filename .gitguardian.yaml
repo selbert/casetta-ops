@@ -1,0 +1,13 @@
+version: 2
+secret:
+  # Authentik blueprint !Env references only: the values live in
+  # 1Password and reach the worker via ExternalSecret, never in Git.
+  # Narrow exact-match ignores for the three synthetic-user password
+  # environment variable names flagged as Generic Password on PR #1169.
+  ignored_matches:
+    - name: staging operator password env reference
+      match: HAYAI_STAGING_OPERATOR_PASSWORD
+    - name: staging customer admin password env reference
+      match: HAYAI_STAGING_CUSTOMER_ADMIN_PASSWORD
+    - name: staging customer viewer password env reference
+      match: HAYAI_STAGING_CUSTOMER_VIEWER_PASSWORD

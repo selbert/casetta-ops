@@ -188,7 +188,8 @@ def ensure_license(t, state):
         return status == 201 and bool(body.get("token")), (status, body)
     # Metering restarts (Reloader) when the chain Secret first
     # appears; licence issue 503s until the chain is loaded.
-    _, (status, body) = wait_for(f"license issue {t['instanceId']}", issue, timeout_s=600)
+    # wait_for returns only the payload (status, body), not (ok, payload).
+    status, body = wait_for(f"license issue {t['instanceId']}", issue, timeout_s=600)
     s["licenseId"] = body.get("licenseId") or body.get("id")
     s["licenseToken"] = body["token"]
     log(f"license issued: {t['instanceId']} {s['licenseId']}")

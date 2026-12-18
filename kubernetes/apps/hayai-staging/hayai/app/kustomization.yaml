@@ -7,9 +7,3 @@ resources:
   - ./externalsecret-oidc.yaml
   - ./securitypolicy.yaml
   - ./httproutefilter.yaml
-# hostAliases for staging hostnames (LAN-DNS-only; see patch file).
-patches:
-  - path: ./hostaliases-patch.yaml
-    target:
-      kind: HelmRelease
-      name: hayai

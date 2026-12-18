@@ -4,12 +4,10 @@ kind: Kustomization
 metadata:
   name: authentik-staging
 spec:
-  # Manual-approval gate (hayai#357): merging the staging PR creates only
-  # the namespace, the HelmRepository and this suspended Kustomization.
-  # Thomas creates the
-  # separate staging secrets first, then removes `suspend` in a follow-up
-  # change (or resumes it manually) to deploy staging Authentik.
-  suspend: true
+  # Manual-approval gate (hayai#357/#510): Thomas merges this change
+  # manually only after creating the separate staging-only 1Password
+  # item `authentik-staging`. Merging deploys staging Authentik; no
+  # blueprint is mounted or instantiated by this change.
   interval: 1h
   path: ./kubernetes/apps/hayai-staging/authentik/app
   prune: true

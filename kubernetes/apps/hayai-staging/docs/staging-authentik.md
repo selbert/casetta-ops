@@ -13,11 +13,10 @@ production login.
   with its own PostgreSQL PVC, Redis, ExternalSecret and internal-only
   route `auth-staging.devtom.ch` (envoy-internal only; no public
   hostname, no Cloudflare tunnel).
-- The Flux Kustomization `authentik-staging` is **`suspend: true`**.
-  Merging this change creates only the namespace, the HelmRepository
-  (chart index only) and the suspended Kustomization. Nothing
-  deploys until Thomas creates the staging secrets and unsuspends
-  it manually.
+- The namespace, HelmRepository and suspended Flux Kustomization
+  already exist (casetta #1152). The follow-up unsuspend change removes
+  `suspend: true`; Thomas merges it manually only after creating the
+  staging secrets, and merging it deploys staging Authentik.
 - No production Authentik, gateway, DNS, secret or blueprint file is
   edited. No production data, users or secrets are copied to staging.
 
@@ -32,21 +31,19 @@ not need them.
    with independently generated fields `SECRET_KEY`
    (`openssl rand -base64 60`) and `POSTGRES_PASSWORD`
    (`openssl rand -base64 36`). Do not copy production values.
-2. Merge this PR manually (Authentik change: never auto-merge).
-3. Verify only the namespace, HelmRepository and suspended
+2. Verify only the namespace, HelmRepository and suspended
    Kustomization exist:
    `kubectl get ns hayai-staging` and
    `kubectl -n hayai-staging get kustomization authentik-staging`
    (expected: `SUSPENDED=True`, no Authentik pods yet).
-4. Unsuspend in a small follow-up PR removing `suspend: true` from
-   `kubernetes/apps/hayai-staging/authentik/ks.yaml`, merge manually,
-   and wait for Flux. Expected: ExternalSecret syncs
+3. Merge the unsuspend PR manually (Authentik change: never
+   auto-merge) and wait for Flux. Expected: ExternalSecret syncs
    `authentik-staging-secret`, PostgreSQL/Redis/server/worker pods in
    `hayai-staging` become ready.
-5. Open `https://auth-staging.devtom.ch` on the LAN, complete the
+4. Open `https://auth-staging.devtom.ch` on the LAN, complete the
    initial Authentik setup with a synthetic staging admin, and enrol
    MFA/passkey. Create only synthetic test users/groups.
-6. Smoke-check isolation: staging login works; production
+5. Smoke-check isolation: staging login works; production
    `auth.hayai.ch` is unchanged; staging hostname does not resolve
    publicly.
 

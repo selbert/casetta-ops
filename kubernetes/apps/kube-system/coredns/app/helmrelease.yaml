@@ -3,6 +3,16 @@ apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
   name: coredns
+  annotations:
+    # One-off force reconcile (2026-12-18): apply the devtom.ch stub zone
+    # from #1187 now instead of waiting out the 1h interval. requestedAt =
+    # immediate reconcile, forceAt = forced Helm upgrade even if values
+    # look unchanged, resetAt = clear any remediation retry counter. Each
+    # acts only when the value differs from .status.lastHandled*At, so
+    # leaving them in Git is inert; bump the token to force again.
+    reconcile.fluxcd.io/requestedAt: "2026-12-18T20:25:00Z"
+    reconcile.fluxcd.io/forceAt: "2026-12-18T20:25:00Z"
+    reconcile.fluxcd.io/resetAt: "2026-12-18T20:25:00Z"
 spec:
   chartRef:
     kind: OCIRepository

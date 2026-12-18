@@ -3,6 +3,15 @@ apiVersion: kustomize.toolkit.fluxcd.io/v1
 kind: Kustomization
 metadata:
   name: coredns
+  annotations:
+    # One-off force reconcile (2026-12-18): the devtom.ch stub zone from
+    # #1187 merged at 21:12 CET but seed still got "Name has no usable
+    # address" at 21:21 and no CoreDNS logs appeared, so the 1h interval
+    # may not have applied it yet. requestedAt triggers an immediate
+    # reconcile; each annotation acts only when its value differs from
+    # .status.lastHandled*At, so leaving them in Git is inert. Bump the
+    # token to force again.
+    reconcile.fluxcd.io/requestedAt: "2026-12-18T20:25:00Z"
 spec:
   interval: 1h
   path: ./kubernetes/apps/kube-system/coredns/app

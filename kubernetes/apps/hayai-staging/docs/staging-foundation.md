@@ -36,13 +36,17 @@ Authentik-as-code hayai#357.
   storage, no HTTPRoute. Captured mail is verified by the smoke Job
   through the cluster-internal Mailpit API; no route is exposed. Captured links/tokens are staging
   credentials: never paste them into chat or issues.
-- Staging Authentik resources total 1000m CPU / 1536Mi of
-  limits (PostgreSQL CPU limit via LimitRange default) so the full stack fits the ceiling. Indicative limit budget:
-  Authentik 1000m/1536Mi (incl. PostgreSQL LimitRange default CPU limit) + Mailpit 100m/128Mi + Hayai 2x(700m/416Mi) +
-  metering 250m/384Mi + metering PostgreSQL 250m/384Mi =
-  3000m / 3264Mi steady state, 4000m / 4096Mi at rolling-update
-  surge, inside 4 CPU / 4GiB. Final load-test cell sizing is
-  measured by hayai#507, not assumed here.
+- Every staging container carries explicit CPU and memory limits;
+  the LimitRange default (250m/256Mi) is only a backstop for chart
+  sidecars/init containers. Limit budget: Authentik 750m/1472Mi
+  (server + worker 250m/576Mi each, PostgreSQL 250m/320Mi) +
+  Mailpit 100m/96Mi + Hayai 2x(700m/416Mi) + metering 250m/320Mi +
+  metering PostgreSQL 250m/320Mi = 2750m / 3040Mi steady state;
+  seed + smoke Jobs together reach 2950m / 3232Mi (78.9% of
+  `limits.memory`); worst-case surge (extra Hayai + metering pods
+  plus both Jobs) peaks at 3900m / 3968Mi, inside 4 CPU / 4GiB.
+  Final load-test cell sizing is measured by hayai#507, not
+  assumed here.
 
 Merge order: this foundation may merge before or after the Authentik
 unsuspend PR, manually by Thomas on green checks on the exact head.

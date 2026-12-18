@@ -27,12 +27,24 @@ stack lives under `kubernetes/apps/hayai-staging/**`.
 
 Resource ceiling (Thomas): aggregate **4 CPU / 4GiB**, enforced by
 ResourceQuota on requests and limits. Steady-state limits: Authentik
-1000m/1536Mi (incl. PostgreSQL LimitRange default CPU limit) + Mailpit 100m/128Mi + Hayai 2x(700m/416Mi) + metering
-250m/384Mi + metering PostgreSQL 250m/384Mi = **3000m / 3264Mi**.
-Rolling-update surge (one extra Hayai + one extra metering pod) peaks
-at 4000m / 4096Mi, still inside the ceiling; a seed/smoke Job pod
-(100m/128Mi) may pend on quota during a simultaneous surge and simply
-runs at its next schedule. The k6 generator is accounted separately
+750m/1472Mi (server + worker 250m/576Mi each, PostgreSQL
+250m/320Mi) + Mailpit 100m/96Mi + Hayai 2x(700m/416Mi) + metering
+250m/320Mi + metering PostgreSQL 250m/320Mi = **2750m / 3040Mi**
+(68.8% CPU / 74.2% memory of quota). Seed + smoke Jobs running
+together add 200m/192Mi, for **2950m / 3232Mi** (73.8% / 78.9%) —
+below the KubeQuotaAlmostFull threshold in normal operation. (The
+previous sizing summed to 3776Mi steady state and 4032Mi with both
+Jobs, 98.44% of `limits.memory`, because the Authentik PostgreSQL
+limit and the LimitRange-default CPU limits were missing from the
+budget; every container now carries explicit CPU and memory limits.)
+Worst-case rolling-update surge (one extra Hayai pod + one extra
+metering pod + both Jobs) peaks at 3900m / 3968Mi, still inside the
+ceiling; that transient may re-trigger the quota alert but no pod
+pends on quota. Hayai pod sizing is unchanged — it is the load-test
+target (hayai#507); the trims are Authentik/metering/Mailpit/Job
+overhead. If Authentik OOMKills at 576Mi during blueprint apply,
+raise it and trim elsewhere in the same PR rather than raising the
+ceiling silently. The k6 generator is accounted separately
 and must not run in this namespace. Image pins are explicit
 version+digest reviewed candidates (Hayai/metering native pins, same
 as production at preparation time); promotion is staging pin PR ->

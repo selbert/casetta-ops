@@ -134,7 +134,7 @@ spec:
                 memory: 192Mi
               limits:
                 cpu: 250m
-                memory: 384Mi
+                memory: 320Mi
       postgres:
         replicas: 1
         strategy: Recreate
@@ -193,10 +193,10 @@ spec:
             resources:
               requests:
                 cpu: 50m
-                memory: 192Mi
+                memory: 160Mi
               limits:
                 cpu: 250m
-                memory: 384Mi
+                memory: 320Mi
     defaultPodOptions:
       securityContext:
         runAsNonRoot: true

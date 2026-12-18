@@ -42,8 +42,8 @@ spec:
                 - secretRef: {name: hayai-staging-metering-secret}
                 - secretRef: {name: hayai-staging-generated, optional: true}
               resources:
-                requests: {cpu: 50m, memory: 64Mi}
-                limits: {cpu: 100m, memory: 128Mi}
+                requests: {cpu: 50m, memory: 48Mi}
+                limits: {cpu: 100m, memory: 96Mi}
               securityContext:
                 allowPrivilegeEscalation: false
                 readOnlyRootFilesystem: true

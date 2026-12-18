@@ -34,8 +34,8 @@ spec:
           env:
             - {name: PYTHONPATH, value: /scripts}
           resources:
-            requests: {cpu: 50m, memory: 64Mi}
-            limits: {cpu: 100m, memory: 128Mi}
+            requests: {cpu: 50m, memory: 48Mi}
+            limits: {cpu: 100m, memory: 96Mi}
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

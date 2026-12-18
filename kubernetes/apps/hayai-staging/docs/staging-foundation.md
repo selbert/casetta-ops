@@ -85,3 +85,24 @@ Expected: quota shows 4 CPU / 4GiB hard limits, Mailpit is ready, the
 UI loads only through the port-forward, and no staging hostname is
 publicly resolvable. Production rendering is unchanged: this change
 touches only `kubernetes/apps/hayai-staging/**`.
+
+## Automation rule (Thomas, 2026-12-18)
+
+No manual staging setup steps. Thomas only creates staging-only secret
+values in 1Password and merges reviewed PRs. Everything else is GitOps:
+one auto-instantiated staging Authentik blueprint (`instantiate: "true"`,
+deterministic public client IDs, secrets via `!Env`/ExternalSecrets, no MFA
+flow in staging ever), full Hayai/metering/PostgreSQL/gateway/dashboard
+stack, and idempotent seed/reset/smoke Jobs. No kubectl setup commands, no
+Authentik UI configuration, no blueprint-by-blueprint approval, and no
+hand-copying client IDs or generated secrets. Generated tenant credential
+IDs/secrets stay in in-cluster generated ConfigMap/Secrets consumed by
+Hayai, smoke and k6. A non-automatable step is a blocker to fix in
+code/manifests, not a runbook task.
+
+Additional secret inventory for the automated stack: machine provider item
+`hayai-staging-api-oidc` (`CLIENT_SECRET`, blueprint-only) and synthetic
+human passwords item `hayai-staging-users` (`OPERATOR_PASSWORD`,
+`CUSTOMER_ADMIN_PASSWORD`, `CUSTOMER_VIEWER_PASSWORD`). The machine OAuth
+client ID is the deterministic public value `hayai-staging-api`, not a
+1Password field.

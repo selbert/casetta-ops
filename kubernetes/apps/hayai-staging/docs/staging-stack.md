@@ -1,0 +1,181 @@
+# Hayai staging full stack, seed, reset and smoke (hayai#511/#512/#513)
+
+Automation rule (Thomas, 2026-12-18): the only manual staging steps
+are creating staging-only secret values in 1Password and merging
+reviewed PRs. Everything below converges from Git via Flux, the
+staging Authentik blueprint (#510) and in-cluster Jobs. No kubectl
+setup, no Authentik UI configuration, no MFA in staging ever, no
+hand-copying client IDs or generated secrets.
+
+## Topology (namespace `hayai-staging`, internal-only)
+
+| Surface | Host (envoy-internal only) | Workload |
+|---|---|---|
+| Authentik | `auth-staging.devtom.ch` | `authentik/` (existing) |
+| Hayai app/API/agent | `app-staging.devtom.ch` | `hayai/` (2 replicas) |
+| Operator UI | `admin-staging.devtom.ch` | `metering/` (1 replica) |
+| Customer portal | `portal-staging.devtom.ch` | `metering/` |
+| Machine metering | `metering-staging.devtom.ch` | exact usage/heartbeat/licence POSTs only |
+| Mailpit | cluster-internal only | `foundation/mailpit.yaml`, SMTP 1025, UI/API 8025, no route |
+| Grafana | existing internal Grafana | dashboard UID `hayai-staging`, queries scoped `namespace="hayai-staging"` |
+
+Flux order: `authentik-staging` -> `hayai-staging-metering` ->
+`hayai-staging-hayai` -> `hayai-staging-dashboard` +
+`hayai-staging-jobs`, with health checks on HelmReleases/deployments.
+Production manifests and rendering are untouched; every file in this
+stack lives under `kubernetes/apps/hayai-staging/**`.
+
+Resource ceiling (Thomas): aggregate **4 CPU / 4GiB**, enforced by
+ResourceQuota on requests and limits. Steady-state limits: Authentik
+750m/1408Mi + Mailpit 100m/128Mi + Hayai 2x(750m/448Mi) + metering
+250m/384Mi + metering PostgreSQL 250m/384Mi = **2850m / 3200Mi**.
+Rolling-update surge (one extra Hayai + one extra metering pod) peaks
+at 3850m / 4032Mi, still inside the ceiling; a seed/smoke Job pod
+(100m/128Mi) may pend on quota during a simultaneous surge and simply
+runs at its next schedule. The k6 generator is accounted separately
+and must not run in this namespace. Image pins are explicit
+version+digest reviewed candidates (Hayai/metering native pins, same
+as production at preparation time); promotion is staging pin PR ->
+smoke -> separate production pin PR with the same digest, merged
+manually by Thomas. No auto-promotion.
+
+Isolation: foundation NetworkPolicy allows same-namespace traffic,
+DNS, Prometheus scraping, envoy-internal ingress, and egress only to
+the envoy-internal LB (`192.168.4.9/32:443`, for Authentik
+provisioning/token exchange/smoke) — no production namespace, no
+external SMTP, no internet. Seed/reset Jobs additionally reach the
+Kubernetes API via a Cilium entity policy. Mailpit is the only SMTP
+destination; captured mail is synthetic and disposable.
+
+## Contracts the staging Authentik blueprint (#510) must provide
+
+Deterministic public identifiers (no hand-copying):
+
+- Providers (slug = client ID): `hayai-staging` (browser, redirect
+  `https://app-staging.devtom.ch/oauth2/callback`, no audience
+  override), `hayai-staging-api` (machine, audience
+  `https://app-staging.devtom.ch/api`), `hayai-staging-metering-operator`
+  (redirect `https://admin-staging.devtom.ch/oauth2/callback`),
+  `hayai-staging-portal` (redirect
+  `https://portal-staging.devtom.ch/oauth2/callback`). Issuers are
+  `https://auth-staging.devtom.ch/application/o/<slug>/`, RS256,
+  include-claims-in-id_token ON, invalidation flow
+  `default-invalidation-flow`, password-only authentication flow with
+  **no authenticator/MFA stage ever**.
+- Groups: `hayai-users`, `hayai-api-detect|validate|parse|convert`,
+  `hayai-metering-admins`, `hayai-customer-admins`,
+  `hayai-customer-viewers`; scope mappings derive `hayai_scopes` from
+  group membership and emit scalar `hayai_tenant_id`,
+  `hayai_company_id`, `hayai_environment` (portal also
+  `hayai_tenant_ids`, `hayai_customer_groups`).
+- Metering service account whose API token is the
+  `METERING_AUTHENTIK_API_TOKEN` field of 1Password item
+  `hayai-staging-metering`; `METERING_AUTHENTIK_OAUTH_CLIENT_ID` must
+  equal `hayai-staging-api`.
+- Recovery email stage with deterministic pk
+  `51000000-0000-4000-8000-000000000001` (referenced by metering env),
+  SMTP to `mailpit.hayai-staging.svc.cluster.local:1025`, staging
+  sender, links on `auth-staging.devtom.ch`.
+- Synthetic human users (operator/customer admin/customer viewer)
+  with passwords from 1Password item `hayai-staging-users`
+  (`OPERATOR_PASSWORD`, `CUSTOMER_ADMIN_PASSWORD`,
+  `CUSTOMER_VIEWER_PASSWORD`) via blueprint `!Env`.
+- Client secrets from 1Password items `hayai-staging-oidc`,
+  `hayai-staging-api-oidc`, `hayai-staging-metering-operator-oidc`,
+  `hayai-staging-portal-oidc` (field `CLIENT_SECRET` each), shared
+  with the gateway ExternalSecrets by construction.
+
+Until the blueprint PR merges, gateway OIDC and API-key provisioning
+fail closed and the seed/smoke Jobs retry on schedule — that is the
+intended convergence, not a manual step.
+
+## Seed (CronJob `hayai-staging-seed`, every 15m, idempotent)
+
+`jobs/app/scripts/seed.py`, stdlib-only Python:
+
+1. **Licence chain**: if `hayai-staging-license-chain` is absent or
+   the intermediate expires within 14 days, generate a staging
+   Ed25519 root + intermediate in-job. The root private key signs the
+   intermediate certificate and is **discarded, never persisted**;
+   only intermediate key/certificate + root public key are stored.
+   Metering consumes it via optional envFrom (Reloader restarts it);
+   staging Hayai trusts the staging root via
+   `APP_METERING_LICENSE_ROOT_PUBLIC_KEY` in the generated Secret.
+   The chain cannot cross-validate with production in either
+   direction. No production key material is copied or referenced.
+2. Customers: operator tenant `hayai-staging-operator-prod`
+   (company `hayai-staging`) + 10 synthetic prod-profile tenants
+   `staging-tenant-01-prod` .. `staging-tenant-10-prod`
+   (companies `staging-company-01` .. `-10`), via metering
+   `X-Admin-Token` APIs.
+3. Synthetic price plans (1 minor unit/call, labelled staging-only),
+   one HMAC instance + licence per tenant (operator instance
+   `hayai-staging-saas` is the Hayai deployment's reporter identity).
+4. One API key per tenant through real metering/Authentik
+   provisioning (all four `hayai:*` scopes, 365d validity).
+5. Portal admin+viewer users per tenant via the metering admin JSON
+   API (**dependency: selbert/hayai-metering#151**; until that
+   release is pinned in staging, seed records
+   `portal-users-pending-metering-151` in the generated ConfigMap
+   and smoke gates on it). One recovery email (tenant-01 admin)
+   proves the Mailpit path without flooding the sink.
+6. Generated state: Secret `hayai-staging-generated` (Hayai reporter
+   env, per-tenant API-key username/secret for smoke/k6, seed state)
+   and ConfigMap `hayai-staging-generated` (non-secret tenant/
+   instance/contract IDs + seed status). Secrets never leave the
+   cluster, never appear in logs/Git/issues.
+
+Known product limitation, stated plainly: the Hayai usage reporter
+has one configured instance identity, so staging conversions meter
+under the operator instance/contract even when the API key belongs to
+a synthetic tenant. The 10 tenant instances/licences prove
+provisioning and the licence chain; per-tenant SaaS usage attribution
+is a Hayai product gap, not something staging manifests can fix.
+
+## Smoke (CronJob `hayai-staging-smoke`, hourly)
+
+`jobs/app/scripts/smoke.py` gates on: login redirects to staging
+Authentik, portal public root + old-route 404, machine host has no
+UI, anonymous/forged-header API 401, admin-token negative, seeded
+registry present, licence chain mode, real token exchange with exact
+tenant/company/environment/audience/issuer claims, wrong app-password
+rejection, formats + agent instructions, a billable conversion
+outcome, usage visible in staging metering invoice-data, and the
+portal recovery message captured in Mailpit. Any failure exits
+non-zero and is visible as a failed Job; there is no manual checklist.
+
+## Reset (suspended Job `hayai-staging-reset`)
+
+Staging is disposable. To hard-reset: open a reviewed PR renaming
+the reset Job (e.g. `hayai-staging-reset-20261219-1`) and setting
+`suspend: false`. The Job suspends Flux + seed/smoke, deletes staging
+workloads, both database PVCs and generated state, clears Mailpit,
+resumes Flux (recreating PVCs/workloads from Git, Authentik bootstrap
+admin + blueprint reapply), resumes seed/smoke and triggers an
+immediate seed run. Re-suspend/rename back in the next PR. The reset
+ServiceAccount is namespace-scoped; production is unreachable.
+
+## Secrets inventory (Thomas creates values; nothing else manual)
+
+Vault `Kubernetes`, fresh staging-only values, never production
+copies: `authentik-staging` (`SECRET_KEY`, `POSTGRES_PASSWORD`,
+`BOOTSTRAP_PASSWORD`, `BOOTSTRAP_PASSWORD_HASH`),
+`hayai-staging-oidc` / `hayai-staging-api-oidc` /
+`hayai-staging-metering-operator-oidc` / `hayai-staging-portal-oidc`
+(`CLIENT_SECRET`), `hayai-staging-metering` (`METERING_ADMIN_TOKEN`,
+`POSTGRES_PASSWORD`, `METERING_AUTHENTIK_API_TOKEN`,
+`METERING_AUTHENTIK_OAUTH_CLIENT_ID`,
+`METERING_OPERATOR_GATEWAY_ASSERTION_SECRET`,
+`METERING_OPERATOR_CSRF_SECRET`,
+`METERING_PORTAL_GATEWAY_ASSERTION_SECRET`,
+`METERING_PORTAL_CSRF_SECRET`,
+`METERING_INSTANCE_SECRET_ENCRYPTION_KEY`), `hayai-staging-users`
+(`OPERATOR_PASSWORD`, `CUSTOMER_ADMIN_PASSWORD`,
+`CUSTOMER_VIEWER_PASSWORD`).
+
+## Verification after merge (automated evidence)
+
+Flux Kustomizations Ready, seed Job log `seed complete`, smoke Job
+log `SMOKE PASSED`, dashboard `Hayai staging` shows only
+`hayai-staging` series, and production rendering is unchanged
+(diff touches only `kubernetes/apps/hayai-staging/**`).

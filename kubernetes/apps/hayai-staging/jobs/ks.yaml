@@ -1,0 +1,15 @@
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: hayai-staging-jobs
+spec:
+  dependsOn:
+    - {name: hayai-staging-hayai}
+    - {name: hayai-staging-metering}
+  interval: 1h
+  path: ./kubernetes/apps/hayai-staging/jobs/app
+  prune: true
+  sourceRef: {kind: GitRepository, name: flux-system, namespace: flux-system}
+  targetNamespace: hayai-staging
+  wait: false

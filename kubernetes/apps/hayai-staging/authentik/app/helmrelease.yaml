@@ -5,6 +5,12 @@ metadata:
   name: authentik-staging
 spec:
   interval: 1h
+  # First install / post-reset bootstrap runs migrations and the
+  # worker's built-in blueprint pass before the login flow exists;
+  # the default 5m Helm action timeout is too tight for that on this
+  # cluster (2026-12-18: install still Unknown at the 5m mark, login
+  # page 404ing on /flows/-/default/authentication/ meanwhile).
+  timeout: 15m
   chart:
     spec:
       chart: authentik
@@ -15,16 +21,18 @@ spec:
       sourceRef: {kind: HelmRepository, name: authentik-staging}
   values:
     # Staging resource budget (hayai#511): Authentik limits total
-    # 850m CPU / 1536Mi so Authentik + Mailpit + Hayai + metering +
+    # 750m CPU / 1408Mi so Authentik + Mailpit + Hayai + metering +
     # metering PostgreSQL fit the namespace ceiling of 4 CPU / 4GiB.
     # Raise only through a reviewed pin/resource PR, never by copying
     # production sizing into staging.
-    # No blueprint ConfigMaps mounted yet. The hayai#357 blueprints
-    # (casetta PR #1148, instantiate: "false") are mounted in staging
-    # only in the follow-up manual step documented in
+    # Only the separate Hayai brand for auth-staging.devtom.ch is
+    # mounted (see brand-blueprint.yaml); authentik's built-in
+    # default brand is not modified. The hayai#357 blueprints (casetta
+    # PR #1148, instantiate: "false") are mounted in staging only in
+    # the follow-up automated blueprint step documented in
     # ../../docs/staging-authentik.md, after live-export reconciliation.
     blueprints:
-      configMaps: []
+      configMaps: [authentik-staging-branding-blueprint]
     authentik:
       secret_key: file:///authentik-staging-secret/secret-key
       error_reporting: {enabled: false}
@@ -45,8 +53,14 @@ spec:
       volumes:
         - name: authentik-staging-secret
           secret: {secretName: authentik-staging-secret}
+        # Hayai brand logo/favicon SVGs; authentik resolves the
+        # relative media path branding/<file> under
+        # /data/media/public/ (same pattern as production).
+        - name: authentik-staging-branding-assets
+          configMap: {name: authentik-staging-branding-assets}
       volumeMounts:
         - {name: authentik-staging-secret, mountPath: /authentik-staging-secret, readOnly: true}
+        - {name: authentik-staging-branding-assets, mountPath: /data/media/public/branding, readOnly: true}
       resources:
         requests: {cpu: 50m, memory: 256Mi}
         limits: {cpu: 250m, memory: 512Mi}
@@ -61,8 +75,11 @@ spec:
       volumes:
         - name: authentik-staging-secret
           secret: {secretName: authentik-staging-secret}
+        - name: authentik-staging-branding-assets
+          configMap: {name: authentik-staging-branding-assets}
       volumeMounts:
         - {name: authentik-staging-secret, mountPath: /authentik-staging-secret, readOnly: true}
+        - {name: authentik-staging-branding-assets, mountPath: /data/media/public/branding, readOnly: true}
       resources:
         requests: {cpu: 50m, memory: 256Mi}
         limits: {cpu: 250m, memory: 512Mi}
@@ -80,12 +97,5 @@ spec:
         resources:
           requests: {cpu: 50m, memory: 192Mi}
           limits: {cpu: 250m, memory: 384Mi}
-    redis:
-      enabled: true
-      architecture: standalone
-      auth: {enabled: false}
-      master:
-        persistence: {enabled: false}
-        resources:
-          requests: {cpu: 25m, memory: 64Mi}
-          limits: {cpu: 100m, memory: 128Mi}
+    # No redis values: the authentik 2026.11 chart has no Redis
+    # subchart or redis values at all, so no Redis pod exists.

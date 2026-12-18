@@ -1,0 +1,16 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ./rbac.yaml
+  - ./seed-cronjob.yaml
+  - ./smoke-cronjob.yaml
+  - ./reset-job.yaml
+configMapGenerator:
+  - name: hayai-staging-jobs-scripts
+    files:
+      - common.py=./scripts/common.py
+      - seed.py=./scripts/seed.py
+      - smoke.py=./scripts/smoke.py
+      - reset.py=./scripts/reset.py
+generatorOptions:
+  disableNameSuffixHash: true

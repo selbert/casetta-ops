@@ -1,0 +1,90 @@
+---
+# Hayai brand for staging Authentik (hayai#510), as code.
+#
+# This deliberately ADDS a separate Hayai brand bound to the staging
+# hostname instead of modifying authentik's built-in default brand
+# (`authentik-default`). Authentik selects a brand by matching the
+# request hostname against the brand domain (longest match wins) and
+# only falls back to the brand marked default when nothing matches,
+# so requests to auth-staging.devtom.ch get this Hayai brand while
+# the stock default brand stays untouched for any other hostname.
+# Visual identity (title aside) mirrors production's
+# kubernetes/apps/work/authentik/app/branding-blueprint.yaml: same
+# hayai. wordmark, favicon and navy/ink/orange palette; the title
+# says "Hayai staging" so the synthetic login can never be mistaken
+# for production. Logo/favicon are relative media paths served from
+# branding-assets.yaml, mounted at /data/media/public/branding/ in
+# server+worker (see helmrelease.yaml); %(theme)s is replaced with
+# light/dark by authentik.
+#
+# Why the flow pins matter: on 2026-12-18, right after the
+# disposable-database reset, https://auth-staging.devtom.ch/
+# redirected to /flows/-/default/authentication/?next=/ and showed
+# "Not Found". That view (authentik ToDefaultFlow) 404s when the
+# active brand has no flow_authentication AND no
+# authentication-designated flow passes policy -- i.e. while the
+# worker has not yet applied authentik's built-in blueprints that
+# create default-authentication-flow on a fresh database. Pinning
+# this brand's flows explicitly removes the slug-sorted fallback
+# once the built-in flows exist. This blueprint does not create
+# those flows: if it is applied before the built-in ones, its
+# !Find lookups fail, the blueprint reports an error, and authentik
+# retries it on the next discovery pass / worker restart. The login
+# page working is still gated on the worker finishing its first
+# blueprint pass; see the troubleshooting section in
+# ../../docs/staging-authentik.md.
+#
+# The hayai#357 provider/flow blueprints are still NOT mounted in
+# staging; this file is only the Hayai brand. No MFA stage is added
+# here: staging has no MFA by Thomas's decision (2026-12-18), and
+# the pinned stock authentication flow is used as-is.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: authentik-staging-branding-blueprint
+data:
+  hayai-staging-branding.yaml: |
+    # yaml-language-server: $schema=https://goauthentik.io/blueprints/schema.json
+    version: 1
+    metadata:
+      name: hayai-staging-branding
+      labels:
+        blueprints.goauthentik.io/instantiate: "true"
+    entries:
+      - model: authentik_brands.brand
+        state: present
+        identifiers:
+          # Separate Hayai brand for the staging hostname only;
+          # the built-in authentik-default brand is not modified.
+          domain: auth-staging.devtom.ch
+        attrs:
+          default: false
+          branding_title: Hayai staging
+          branding_logo: branding/hayai-logo-%(theme)s.svg
+          branding_favicon: branding/hayai-favicon.svg
+          # Palette mirrors production / the hayai.ch landing:
+          # navy #0b1220, ink #e8eef8, accent orange #ffb454.
+          # Variables only -- no element selectors, and no child
+          # combinator (">"): authentik's brand-CSS rendering
+          # mangles it, silently invalidating the rule.
+          branding_custom_css: |
+            :root, :host {
+              --ak-color-primary: #b45309;
+              --pf-global--primary-color--100: #b45309;
+              --pf-global--primary-color--200: #92400e;
+              --pf-global--link--Color: #b45309;
+              --pf-global--link--Color--hover: #92400e;
+              --ak-global--BackgroundColor--100: #eef2f8;
+              --ak-global--Color--100: #0b1220;
+            }
+            html[data-theme="dark"] {
+              --ak-color-primary: #ffb454;
+              --pf-global--primary-color--100: #ffb454;
+              --pf-global--primary-color--200: #ffc478;
+              --pf-global--link--Color: #ffb454;
+              --pf-global--link--Color--hover: #ffc478;
+              --ak-global--BackgroundColor--100: #0b1220;
+              --ak-global--Color--100: #e8eef8;
+            }
+          flow_authentication: !Find [authentik_flows.flow, [slug, default-authentication-flow]]
+          flow_invalidation: !Find [authentik_flows.flow, [slug, default-invalidation-flow]]

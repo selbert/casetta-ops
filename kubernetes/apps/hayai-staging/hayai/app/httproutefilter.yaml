@@ -1,0 +1,17 @@
+---
+# Anonymous staging /api gets 401 JSON from the gateway, never a
+# login redirect and never the backend (same contract as production).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: hayai-staging-api-unauthorized
+spec:
+  directResponse:
+    contentType: application/json
+    statusCode: 401
+    header:
+      set:
+        - {name: WWW-Authenticate, value: Bearer}
+    body:
+      type: Inline
+      inline: '{"status":401,"errorCode":"AUTHENTICATION_REQUIRED","message":"Authentication required: log in via the browser UI or send a Bearer token","diagnostics":[]}'

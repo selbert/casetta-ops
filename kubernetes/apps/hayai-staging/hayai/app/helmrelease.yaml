@@ -1,0 +1,369 @@
+# Hayai staging (hayai#511): production topology transformed to the
+# internal-only staging hosts. Image pin is the reviewed candidate
+# version+digest (same pin as production at preparation time; move it
+# only by reviewed staging pin PR, never auto-promote). Tenant registry
+# is synthetic-only: the staging operator tenant plus the 10 synthetic
+# prod-profile tenants seeded by ../jobs (hayai#512). Metering reporter
+# identity/licence material arrives via the generated Secret written by
+# the seed Job (envFrom, optional until first seed; APP_METERING_ENABLED
+# is set there, so Hayai starts unmetered and Reloader restarts it into
+# the licensed staging instance once seeding completes). No production
+# hostname, secret or tenant is referenced.
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: hayai
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: hayai-staging
+  interval: 1h
+  values:
+    controllers:
+      hayai:
+        replicas: 2
+        strategy: RollingUpdate
+        rollingUpdate:
+          maxSurge: 1
+          maxUnavailable: 0
+        podDisruptionBudget:
+          minAvailable: 1
+        annotations:
+          reloader.stakater.com/auto: 'true'
+        pod:
+          terminationGracePeriodSeconds: 60
+          topologySpreadConstraints:
+          - maxSkew: 1
+            topologyKey: kubernetes.io/hostname
+            whenUnsatisfiable: ScheduleAnyway
+          affinity:
+            podAntiAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+              - weight: 100
+                podAffinityTerm:
+                  topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchExpressions:
+                    - key: app.kubernetes.io/controller
+                      operator: In
+                      values:
+                      - hayai
+              - weight: 100
+                podAffinityTerm:
+                  topologyKey: kubernetes.io/hostname
+                  labelSelector:
+                    matchExpressions:
+                    - key: app.kubernetes.io/component
+                      operator: In
+                      values:
+                      - hayai
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1001
+            runAsGroup: 1001
+            fsGroup: 1001
+            fsGroupChangePolicy: OnRootMismatch
+        containers:
+          app:
+            image:
+              repository: ghcr.io/selbert/hayai
+              tag: native-v3.12.0@sha256:d7f566bf7fb3fbd654805d4c12f565f809ef115b5c9420981d6d7c17a084e3cc
+            env:
+              TZ: Europe/Zurich
+              QUARKUS_SHUTDOWN_TIMEOUT: 50s
+              APP_TENANCY_MODE: enforce
+              APP_TENANCY_TENANT_IDS: hayai-staging-operator-prod,staging-tenant-01-prod,staging-tenant-02-prod,staging-tenant-03-prod,staging-tenant-04-prod,staging-tenant-05-prod,staging-tenant-06-prod,staging-tenant-07-prod,staging-tenant-08-prod,staging-tenant-09-prod,staging-tenant-10-prod
+              APP_TENANCY_TENANT_HAYAI_STAGING_OPERATOR_PROD_ALLOW_ANY_CREDENTIAL: 'true'
+              APP_TENANCY_TENANT_HAYAI_STAGING_OPERATOR_PROD_SCOPES: detect,validate,parse,convert
+              APP_TENANCY_TENANT_HAYAI_STAGING_OPERATOR_PROD_ENVIRONMENT: prod
+              APP_TENANCY_TENANT_HAYAI_STAGING_OPERATOR_PROD_COMPANY_ID: hayai-staging
+              APP_TENANCY_TENANT_HAYAI_STAGING_OPERATOR_PROD_REQUESTS_PER_MINUTE: '100000'
+              APP_TENANCY_TENANT_HAYAI_STAGING_OPERATOR_PROD_MAX_CONCURRENT: '64'
+              APP_TENANCY_TENANT_HAYAI_STAGING_OPERATOR_PROD_BYTES_PER_MINUTE: '1073741824'
+              APP_TENANCY_TENANT_STAGING_TENANT_01_PROD_ALLOW_ANY_CREDENTIAL: 'true'
+              APP_TENANCY_TENANT_STAGING_TENANT_01_PROD_SCOPES: detect,validate,parse,convert
+              APP_TENANCY_TENANT_STAGING_TENANT_01_PROD_ENVIRONMENT: prod
+              APP_TENANCY_TENANT_STAGING_TENANT_01_PROD_COMPANY_ID: staging-company-01
+              APP_TENANCY_TENANT_STAGING_TENANT_01_PROD_REQUESTS_PER_MINUTE: '100000'
+              APP_TENANCY_TENANT_STAGING_TENANT_01_PROD_MAX_CONCURRENT: '64'
+              APP_TENANCY_TENANT_STAGING_TENANT_01_PROD_BYTES_PER_MINUTE: '1073741824'
+              APP_TENANCY_TENANT_STAGING_TENANT_02_PROD_ALLOW_ANY_CREDENTIAL: 'true'
+              APP_TENANCY_TENANT_STAGING_TENANT_02_PROD_SCOPES: detect,validate,parse,convert
+              APP_TENANCY_TENANT_STAGING_TENANT_02_PROD_ENVIRONMENT: prod
+              APP_TENANCY_TENANT_STAGING_TENANT_02_PROD_COMPANY_ID: staging-company-02
+              APP_TENANCY_TENANT_STAGING_TENANT_02_PROD_REQUESTS_PER_MINUTE: '100000'
+              APP_TENANCY_TENANT_STAGING_TENANT_02_PROD_MAX_CONCURRENT: '64'
+              APP_TENANCY_TENANT_STAGING_TENANT_02_PROD_BYTES_PER_MINUTE: '1073741824'
+              APP_TENANCY_TENANT_STAGING_TENANT_03_PROD_ALLOW_ANY_CREDENTIAL: 'true'
+              APP_TENANCY_TENANT_STAGING_TENANT_03_PROD_SCOPES: detect,validate,parse,convert
+              APP_TENANCY_TENANT_STAGING_TENANT_03_PROD_ENVIRONMENT: prod
+              APP_TENANCY_TENANT_STAGING_TENANT_03_PROD_COMPANY_ID: staging-company-03
+              APP_TENANCY_TENANT_STAGING_TENANT_03_PROD_REQUESTS_PER_MINUTE: '100000'
+              APP_TENANCY_TENANT_STAGING_TENANT_03_PROD_MAX_CONCURRENT: '64'
+              APP_TENANCY_TENANT_STAGING_TENANT_03_PROD_BYTES_PER_MINUTE: '1073741824'
+              APP_TENANCY_TENANT_STAGING_TENANT_04_PROD_ALLOW_ANY_CREDENTIAL: 'true'
+              APP_TENANCY_TENANT_STAGING_TENANT_04_PROD_SCOPES: detect,validate,parse,convert
+              APP_TENANCY_TENANT_STAGING_TENANT_04_PROD_ENVIRONMENT: prod
+              APP_TENANCY_TENANT_STAGING_TENANT_04_PROD_COMPANY_ID: staging-company-04
+              APP_TENANCY_TENANT_STAGING_TENANT_04_PROD_REQUESTS_PER_MINUTE: '100000'
+              APP_TENANCY_TENANT_STAGING_TENANT_04_PROD_MAX_CONCURRENT: '64'
+              APP_TENANCY_TENANT_STAGING_TENANT_04_PROD_BYTES_PER_MINUTE: '1073741824'
+              APP_TENANCY_TENANT_STAGING_TENANT_05_PROD_ALLOW_ANY_CREDENTIAL: 'true'
+              APP_TENANCY_TENANT_STAGING_TENANT_05_PROD_SCOPES: detect,validate,parse,convert
+              APP_TENANCY_TENANT_STAGING_TENANT_05_PROD_ENVIRONMENT: prod
+              APP_TENANCY_TENANT_STAGING_TENANT_05_PROD_COMPANY_ID: staging-company-05
+              APP_TENANCY_TENANT_STAGING_TENANT_05_PROD_REQUESTS_PER_MINUTE: '100000'
+              APP_TENANCY_TENANT_STAGING_TENANT_05_PROD_MAX_CONCURRENT: '64'
+              APP_TENANCY_TENANT_STAGING_TENANT_05_PROD_BYTES_PER_MINUTE: '1073741824'
+              APP_TENANCY_TENANT_STAGING_TENANT_06_PROD_ALLOW_ANY_CREDENTIAL: 'true'
+              APP_TENANCY_TENANT_STAGING_TENANT_06_PROD_SCOPES: detect,validate,parse,convert
+              APP_TENANCY_TENANT_STAGING_TENANT_06_PROD_ENVIRONMENT: prod
+              APP_TENANCY_TENANT_STAGING_TENANT_06_PROD_COMPANY_ID: staging-company-06
+              APP_TENANCY_TENANT_STAGING_TENANT_06_PROD_REQUESTS_PER_MINUTE: '100000'
+              APP_TENANCY_TENANT_STAGING_TENANT_06_PROD_MAX_CONCURRENT: '64'
+              APP_TENANCY_TENANT_STAGING_TENANT_06_PROD_BYTES_PER_MINUTE: '1073741824'
+              APP_TENANCY_TENANT_STAGING_TENANT_07_PROD_ALLOW_ANY_CREDENTIAL: 'true'
+              APP_TENANCY_TENANT_STAGING_TENANT_07_PROD_SCOPES: detect,validate,parse,convert
+              APP_TENANCY_TENANT_STAGING_TENANT_07_PROD_ENVIRONMENT: prod
+              APP_TENANCY_TENANT_STAGING_TENANT_07_PROD_COMPANY_ID: staging-company-07
+              APP_TENANCY_TENANT_STAGING_TENANT_07_PROD_REQUESTS_PER_MINUTE: '100000'
+              APP_TENANCY_TENANT_STAGING_TENANT_07_PROD_MAX_CONCURRENT: '64'
+              APP_TENANCY_TENANT_STAGING_TENANT_07_PROD_BYTES_PER_MINUTE: '1073741824'
+              APP_TENANCY_TENANT_STAGING_TENANT_08_PROD_ALLOW_ANY_CREDENTIAL: 'true'
+              APP_TENANCY_TENANT_STAGING_TENANT_08_PROD_SCOPES: detect,validate,parse,convert
+              APP_TENANCY_TENANT_STAGING_TENANT_08_PROD_ENVIRONMENT: prod
+              APP_TENANCY_TENANT_STAGING_TENANT_08_PROD_COMPANY_ID: staging-company-08
+              APP_TENANCY_TENANT_STAGING_TENANT_08_PROD_REQUESTS_PER_MINUTE: '100000'
+              APP_TENANCY_TENANT_STAGING_TENANT_08_PROD_MAX_CONCURRENT: '64'
+              APP_TENANCY_TENANT_STAGING_TENANT_08_PROD_BYTES_PER_MINUTE: '1073741824'
+              APP_TENANCY_TENANT_STAGING_TENANT_09_PROD_ALLOW_ANY_CREDENTIAL: 'true'
+              APP_TENANCY_TENANT_STAGING_TENANT_09_PROD_SCOPES: detect,validate,parse,convert
+              APP_TENANCY_TENANT_STAGING_TENANT_09_PROD_ENVIRONMENT: prod
+              APP_TENANCY_TENANT_STAGING_TENANT_09_PROD_COMPANY_ID: staging-company-09
+              APP_TENANCY_TENANT_STAGING_TENANT_09_PROD_REQUESTS_PER_MINUTE: '100000'
+              APP_TENANCY_TENANT_STAGING_TENANT_09_PROD_MAX_CONCURRENT: '64'
+              APP_TENANCY_TENANT_STAGING_TENANT_09_PROD_BYTES_PER_MINUTE: '1073741824'
+              APP_TENANCY_TENANT_STAGING_TENANT_10_PROD_ALLOW_ANY_CREDENTIAL: 'true'
+              APP_TENANCY_TENANT_STAGING_TENANT_10_PROD_SCOPES: detect,validate,parse,convert
+              APP_TENANCY_TENANT_STAGING_TENANT_10_PROD_ENVIRONMENT: prod
+              APP_TENANCY_TENANT_STAGING_TENANT_10_PROD_COMPANY_ID: staging-company-10
+              APP_TENANCY_TENANT_STAGING_TENANT_10_PROD_REQUESTS_PER_MINUTE: '100000'
+              APP_TENANCY_TENANT_STAGING_TENANT_10_PROD_MAX_CONCURRENT: '64'
+              APP_TENANCY_TENANT_STAGING_TENANT_10_PROD_BYTES_PER_MINUTE: '1073741824'
+              APP_AGENT_ENABLED: 'true'
+              APP_METERING_CENTRAL_URL: https://metering-staging.devtom.ch
+              APP_METERING_EXPECTED_ENVIRONMENT: prod
+              APP_METERING_EXPECTED_COMPANY_ID: hayai-staging
+              APP_METERING_FLUSH_INTERVAL: PT5S
+              APP_METERING_HEARTBEAT_INTERVAL: PT30S
+              APP_METERING_LICENSE_REVALIDATION_INTERVAL: PT5M
+              APP_METERING_LICENSE_GRACE: PT15M
+              APP_METERING_OFFLINE_GRACE: PT72H
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /q/health/live
+                    port: 8080
+                  initialDelaySeconds: 5
+                  periodSeconds: 10
+                  timeoutSeconds: 2
+                  failureThreshold: 3
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /q/health/ready
+                    port: 8080
+                  initialDelaySeconds: 2
+                  periodSeconds: 5
+                  timeoutSeconds: 2
+                  failureThreshold: 3
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /q/health
+                    port: 8080
+                  periodSeconds: 5
+                  failureThreshold: 12
+            lifecycle:
+              preStop:
+                sleep:
+                  seconds: 5
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities:
+                drop:
+                - ALL
+            resources:
+              requests:
+                cpu: 100m
+                memory: 192Mi
+              limits:
+                cpu: 750m
+                memory: 448Mi
+            envFrom:
+            - secretRef:
+                name: hayai-staging-generated
+                optional: true
+    defaultPodOptions:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        fsGroupChangePolicy: OnRootMismatch
+    service:
+      app:
+        ports:
+          http:
+            port: 8080
+    serviceMonitor:
+      app:
+        endpoints:
+        - port: http
+          path: /q/metrics
+          interval: 30s
+    route:
+      hayai:
+        forceRename: hayai-staging-external
+        hostnames:
+        - app-staging.devtom.ch
+        parentRefs:
+        - name: envoy-internal
+          namespace: network
+        rules:
+        - matches:
+          - path:
+              type: Exact
+              value: /q/openapi
+          - path:
+              type: Exact
+              value: /q/health
+          backendRefs:
+          - identifier: app
+            port: 8080
+          filters: &id001
+          - type: RequestHeaderModifier
+            requestHeaderModifier:
+              remove:
+              - X-Hayai-Tenant-Id
+              - X-Hayai-Company-Id
+              - X-Hayai-Environment
+              - X-Hayai-Customer-Tenant-Id
+              - X-Hayai-Customer-Tenant-Ids
+              - X-Hayai-Customer-Company-Id
+              - X-Hayai-Customer-Environment
+              - X-Hayai-Credential-Id
+              - X-Hayai-Scopes
+              - X-Hayai-Issuer
+              - X-Hayai-Audience
+              - X-Hayai-Gateway-Assertion
+              - X-Hayai-Actor-Name
+              - X-Hayai-Actor-Email
+              - X-Hayai-Actor-Username
+              - x-auth-subject
+        - matches:
+          - path:
+              type: PathPrefix
+              value: /q
+          filters:
+          - type: RequestRedirect
+            requestRedirect:
+              path:
+                type: ReplaceFullPath
+                replaceFullPath: /
+              statusCode: 302
+        - backendRefs:
+          - identifier: app
+            port: 8080
+          filters: *id001
+      browser-api:
+        forceRename: hayai-staging-browser-api
+        hostnames:
+        - app-staging.devtom.ch
+        parentRefs:
+        - name: envoy-internal
+          namespace: network
+        rules:
+        - matches:
+          - path:
+              type: PathPrefix
+              value: /api
+            headers:
+            - name: Cookie
+              type: RegularExpression
+              value: .*oidc-access-token[^=;]*=.*
+          backendRefs:
+          - identifier: app
+            port: 8080
+          filters:
+          - type: RequestHeaderModifier
+            requestHeaderModifier:
+              remove:
+              - X-Hayai-Customer-Tenant-Id
+              - X-Hayai-Customer-Tenant-Ids
+              - X-Hayai-Customer-Company-Id
+              - X-Hayai-Customer-Environment
+              - X-Hayai-Issuer
+              - X-Hayai-Audience
+              - X-Hayai-Gateway-Assertion
+      api:
+        forceRename: hayai-staging-api
+        hostnames:
+        - app-staging.devtom.ch
+        parentRefs:
+        - name: envoy-internal
+          namespace: network
+        rules:
+        - matches:
+          - path:
+              type: PathPrefix
+              value: /api
+            headers:
+            - name: Authorization
+              type: RegularExpression
+              value: .+
+          backendRefs:
+          - identifier: app
+            port: 8080
+          filters:
+          - type: RequestHeaderModifier
+            requestHeaderModifier:
+              remove:
+              - X-Hayai-Customer-Tenant-Id
+              - X-Hayai-Customer-Tenant-Ids
+              - X-Hayai-Customer-Company-Id
+              - X-Hayai-Customer-Environment
+              - X-Hayai-Issuer
+              - X-Hayai-Audience
+              - X-Hayai-Gateway-Assertion
+      api-anonymous:
+        forceRename: hayai-staging-api-anonymous
+        hostnames:
+        - app-staging.devtom.ch
+        parentRefs:
+        - name: envoy-internal
+          namespace: network
+        rules:
+        - matches:
+          - path:
+              type: PathPrefix
+              value: /api
+          filters:
+          - type: ExtensionRef
+            extensionRef:
+              group: gateway.envoyproxy.io
+              kind: HTTPRouteFilter
+              name: hayai-api-unauthorized
+    persistence:
+      tmp:
+        type: emptyDir
+        globalMounts:
+        - path: /tmp

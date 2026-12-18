@@ -1,7 +1,7 @@
 # Hayai staging foundation and full-stack preparation (hayai#511)
 
-Status: foundation manifests prepared; full Hayai/metering/gateway stack
-not deployed yet. Parent epic hayai#509; load testing hayai#507;
+Status: foundation + full stack + seed/reset/smoke prepared in the
+same PR; see staging-stack.md for topology, contracts and runbook. Parent epic hayai#509; load testing hayai#507;
 Authentik-as-code hayai#357.
 
 ## Decisions in force (Thomas, 2026-12-18)
@@ -33,29 +33,28 @@ Authentik-as-code hayai#357.
   (8080). Staging cannot reach production or external SMTP.
 - `foundation/mailpit.yaml`: one internal-only Mailpit sink, pinned by
   version+digest, capped at 1000 messages, disposable `emptyDir`
-  storage, no HTTPRoute. Inspect captured mail with
-  `kubectl -n hayai-staging port-forward svc/mailpit 8025:8025`, then
-  open `http://127.0.0.1:8025`. Captured links/tokens are staging
+  storage, no HTTPRoute. Captured mail is verified by the smoke Job
+  through the cluster-internal Mailpit API; no route is exposed. Captured links/tokens are staging
   credentials: never paste them into chat or issues.
-- Staging Authentik resources are reduced to 850m CPU / 1536Mi of
+- Staging Authentik resources are reduced to 750m CPU / 1408Mi of
   limits so the full stack fits the ceiling. Indicative limit budget:
-  Authentik 850m/1536Mi + Mailpit 100m/128Mi + Hayai 2x(1 CPU/512Mi) +
-  metering 2x(250m/384Mi) + metering PostgreSQL 250m/384Mi =
-  3.6 CPU / 3712Mi, inside 4 CPU / 4GiB with headroom. Final Hayai and
-  metering cell sizing is measured by hayai#507, not assumed here.
+  Authentik 750m/1408Mi + Mailpit 100m/128Mi + Hayai 2x(750m/448Mi) +
+  metering 250m/384Mi + metering PostgreSQL 250m/384Mi =
+  2850m / 3200Mi steady state, 3850m / 4032Mi at rolling-update
+  surge, inside 4 CPU / 4GiB. Final load-test cell sizing is
+  measured by hayai#507, not assumed here.
 
 Merge order: this foundation may merge before or after the Authentik
 unsuspend PR, manually by Thomas on green checks on the exact head.
 If it merges first, Mailpit and the quota/isolation policies apply
 while Authentik remains suspended. Never auto-merge casetta/Authentik.
 
-## Still blocked before the full stack PR
+## Secrets inventory
 
-The full Hayai + metering + metering PostgreSQL + Envoy OIDC stack
-must not invent provider client IDs or reference production secrets.
-It waits for staging Authentik activation and staging blueprint proof
-(hayai#510), then uses staging-only 1Password items (vault
-`Kubernetes`, fresh generated values, never production copies):
+Staging-only 1Password items (vault `Kubernetes`, fresh generated
+values, never production copies). Deterministic public client IDs
+are declared in Git (see staging-stack.md contracts); only secret
+values come from 1Password:
 
 | Item | Fields | Purpose |
 |---|---|---|
@@ -63,28 +62,24 @@ It waits for staging Authentik activation and staging blueprint proof
 | `hayai-staging-oidc` | `CLIENT_SECRET` | gateway browser provider client secret |
 | `hayai-staging-metering-operator-oidc` | `CLIENT_SECRET` | gateway operator provider client secret |
 | `hayai-staging-portal-oidc` | `CLIENT_SECRET` | gateway portal provider client secret |
-| `hayai-staging-metering` | `METERING_ADMIN_TOKEN`, `METERING_LICENSE_SIGNING_KEY`, `METERING_AUTHENTIK_API_TOKEN`, `METERING_AUTHENTIK_OAUTH_CLIENT_ID`, `POSTGRES_PASSWORD`, `METERING_OPERATOR_GATEWAY_ASSERTION_SECRET`, `METERING_OPERATOR_CSRF_SECRET`, `METERING_PORTAL_GATEWAY_ASSERTION_SECRET`, `METERING_PORTAL_CSRF_SECRET`, `METERING_INSTANCE_SECRET_ENCRYPTION_KEY` | staging metering env, its PostgreSQL, gateway assertion copies, instance-secret encryption |
+| `hayai-staging-metering` | `METERING_ADMIN_TOKEN`, `METERING_AUTHENTIK_API_TOKEN`, `METERING_AUTHENTIK_OAUTH_CLIENT_ID`, `POSTGRES_PASSWORD`, `METERING_OPERATOR_GATEWAY_ASSERTION_SECRET`, `METERING_OPERATOR_CSRF_SECRET`, `METERING_PORTAL_GATEWAY_ASSERTION_SECRET`, `METERING_PORTAL_CSRF_SECRET`, `METERING_INSTANCE_SECRET_ENCRYPTION_KEY` | staging metering env, its PostgreSQL, gateway assertion copies, instance-secret encryption |
 
-Notes: the staging licence signing chain must not cross-validate with
-production trust roots. `METERING_INSTANCE_SECRET_ENCRYPTION_KEY` is
+Notes: the staging licence chain is generated in-cluster by the seed
+Job (ephemeral staging root, discarded after signing the
+intermediate) and must not cross-validate with production trust
+roots; no licence key field is needed in 1Password. `METERING_INSTANCE_SECRET_ENCRYPTION_KEY` is
 the env form of `metering.instance-secret-encryption-key` (Base64
 32 bytes) and fails closed when unset. OIDC client secrets stay in
-gateway-only items, never in the metering env item. Confirm the
-private GHCR pull mechanism for `hayai-staging` before first app
-deploy; do not widen package visibility to make staging work.
+gateway-only items, never in the metering env item. GHCR packages are pulled the same way as production (same images);
+do not widen package visibility to make staging work.
 
 ## Verification after merge
 
-```bash
-kubectl -n hayai-staging get resourcequota,limitrange,networkpolicy
-kubectl -n hayai-staging get deploy,svc,pods -l app.kubernetes.io/name=mailpit
-kubectl -n hayai-staging port-forward svc/mailpit 8025:8025
-```
-
-Expected: quota shows 4 CPU / 4GiB hard limits, Mailpit is ready, the
-UI loads only through the port-forward, and no staging hostname is
-publicly resolvable. Production rendering is unchanged: this change
-touches only `kubernetes/apps/hayai-staging/**`.
+Automated evidence only: Flux Kustomizations Ready, seed Job log
+`seed complete`, smoke Job log `SMOKE PASSED`, staging dashboard
+shows only `hayai-staging` series. Production rendering is
+unchanged: this change touches only
+`kubernetes/apps/hayai-staging/**`.
 
 ## Automation rule (Thomas, 2026-12-18)
 

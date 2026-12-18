@@ -1,0 +1,144 @@
+# Staging operator/portal gateway auth (hayai#511): production
+# contract against staging Authentik providers with deterministic
+# public client IDs; staging-only client secrets. Group gates are the
+# same group names inside the isolated staging Authentik.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: hayai-staging-metering-operator-oidc
+spec:
+  targetRefs:
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: hayai-staging-metering-operator
+  oidc:
+    provider:
+      issuer: https://auth-staging.devtom.ch/application/o/hayai-staging-metering-operator/
+      endSessionEndpoint: https://auth-staging.devtom.ch/application/o/hayai-staging-metering-operator/end-session/
+    clientID: hayai-staging-metering-operator
+    clientSecret:
+      name: hayai-staging-metering-operator-oidc-secret
+    redirectURL: https://admin-staging.devtom.ch/oauth2/callback
+    logoutPath: /oauth2/logout
+    scopes:
+    - openid
+    - profile
+    - email
+    - hayai-staging-metering-operator
+    cookieNames:
+      accessToken: oidc-operator-access-token
+      idToken: oidc-operator-id-token
+    cookieConfig:
+      sameSite: Lax
+    forwardAccessToken: false
+  jwt:
+    optional: true
+    providers:
+    - name: authentik-operator
+      issuer: https://auth-staging.devtom.ch/application/o/hayai-staging-metering-operator/
+      audiences:
+      - hayai-staging-metering-operator
+      remoteJWKS:
+        uri: https://auth-staging.devtom.ch/application/o/hayai-staging-metering-operator/jwks/
+      extractFrom:
+        cookies:
+        - oidc-operator-id-token
+      claimToHeaders:
+      - claim: sub
+        header: X-Hayai-Operator-Id
+      - claim: email
+        header: X-Hayai-Operator-Email
+      - claim: name
+        header: X-Hayai-Operator-Name
+      - claim: preferred_username
+        header: X-Hayai-Operator-Username
+      - claim: hayai_operator_groups
+        header: X-Hayai-Operator-Groups
+  authorization:
+    defaultAction: Deny
+    rules:
+    - name: metering-admins-only
+      action: Allow
+      principal:
+        jwt:
+          provider: authentik-operator
+          claims:
+          - name: groups
+            valueType: StringArray
+            values:
+            - hayai-metering-admins
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: SecurityPolicy
+metadata:
+  name: hayai-staging-portal-oidc
+spec:
+  targetRefs:
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: hayai-staging-portal
+  oidc:
+    provider:
+      issuer: https://auth-staging.devtom.ch/application/o/hayai-staging-portal/
+      endSessionEndpoint: https://auth-staging.devtom.ch/application/o/hayai-staging-portal/end-session/
+    clientID: hayai-staging-portal
+    clientSecret:
+      name: hayai-staging-portal-oidc-secret
+    redirectURL: https://portal-staging.devtom.ch/oauth2/callback
+    logoutPath: /oauth2/logout
+    scopes:
+    - openid
+    - profile
+    - email
+    - hayai-staging-portal
+    cookieNames:
+      accessToken: oidc-portal-access-token
+      idToken: oidc-portal-id-token
+    cookieConfig:
+      sameSite: Lax
+    forwardAccessToken: false
+  jwt:
+    optional: true
+    providers:
+    - name: authentik-portal
+      issuer: https://auth-staging.devtom.ch/application/o/hayai-staging-portal/
+      audiences:
+      - hayai-staging-portal
+      remoteJWKS:
+        uri: https://auth-staging.devtom.ch/application/o/hayai-staging-portal/jwks/
+      extractFrom:
+        cookies:
+        - oidc-portal-id-token
+      claimToHeaders:
+      - claim: sub
+        header: X-Hayai-Customer-Id
+      - claim: email
+        header: X-Hayai-Customer-Email
+      - claim: name
+        header: X-Hayai-Customer-Name
+      - claim: preferred_username
+        header: X-Hayai-Customer-Username
+      - claim: hayai_tenant_id
+        header: X-Hayai-Customer-Tenant-Id
+      - claim: hayai_tenant_ids
+        header: X-Hayai-Customer-Tenant-Ids
+      - claim: hayai_company_id
+        header: X-Hayai-Customer-Company-Id
+      - claim: hayai_environment
+        header: X-Hayai-Customer-Environment
+      - claim: hayai_customer_groups
+        header: X-Hayai-Customer-Groups
+  authorization:
+    defaultAction: Deny
+    rules:
+    - name: customer-roles-only
+      action: Allow
+      principal:
+        jwt:
+          provider: authentik-portal
+          claims:
+          - name: groups
+            valueType: StringArray
+            values:
+            - hayai-customer-admins
+            - hayai-customer-viewers

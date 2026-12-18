@@ -5,6 +5,8 @@ resources:
   # helmrepository.yaml is applied by ../../kustomization.yaml, outside
   # this suspended app; see the comment there.
   - ./externalsecret.yaml
+  - ./brand-blueprint.yaml
+  - ./branding-assets.yaml
   - ./pvc.yaml
   - ./helmrelease.yaml
   - ./httproute.yaml

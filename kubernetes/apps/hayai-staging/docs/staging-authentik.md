@@ -10,9 +10,14 @@ production login.
 
 - New namespace `hayai-staging`, labelled synthetic-only.
 - One isolated Authentik 2026.11.0 (same pinned version as production)
-  with its own PostgreSQL PVC, Redis, ExternalSecret and internal-only
+  with its own PostgreSQL PVC, ExternalSecret and internal-only
   route `auth-staging.devtom.ch` (envoy-internal only; no public
-  hostname, no Cloudflare tunnel).
+  hostname, no Cloudflare tunnel). The 2026.11 chart deploys no
+  Redis; there is no Redis pod in staging.
+- The staging brand and its default authentication/invalidation
+  flows are pinned as code (`authentik/app/brand-blueprint.yaml`,
+  title "Hayai staging"), the same pattern production uses, so the
+  login page never depends on authentik's slug-sorted flow fallback.
 - The Flux Kustomization `authentik-staging` was created
   **`suspend: true`** and is unsuspended by the follow-up change of
   2026-12-18 (hayai#510), after Thomas created the staging-only
@@ -84,32 +89,85 @@ is wiped too and must be repeated at first login.
 flux suspend kustomization authentik-staging -n hayai-staging
 flux suspend helmrelease authentik-staging -n hayai-staging
 
-# 2. Force the bootstrap secret to re-sync from 1Password, verify
-kubectl -n hayai-staging annotate externalsecret authentik-staging-bootstrap \
-  force-sync="$(date +%s)" --overwrite
-kubectl -n hayai-staging get externalsecret authentik-staging-bootstrap
-#    expected: READY=True, STATUS=SecretSynced
-
-# 3. Delete the workloads and the database PVC (synthetic data only)
+# 2. Delete the workloads and the database PVC (synthetic data only)
 kubectl -n hayai-staging delete deployment authentik-staging-server authentik-staging-worker
 kubectl -n hayai-staging delete statefulset authentik-staging-postgresql
 kubectl -n hayai-staging delete pvc authentik-staging
 kubectl -n hayai-staging get pods,pvc
 #    expected: no authentik pods, PVC gone (recreated by Flux below)
 
-# 4. Resume; Flux recreates PVC, PostgreSQL, server and worker, and
-#    the worker creates akadmin from the bootstrap hash
-flux resume helmrelease authentik-staging -n hayai-staging
+# 3. Resume the Kustomization FIRST and reconcile it: it owns the
+#    ExternalSecrets, the PVC and the HelmRelease object itself.
+#    Resuming the HelmRelease first (the original runbook order)
+#    starts Helm before the bootstrap ExternalSecret/PVC exist --
+#    on 2026-12-18 that surfaced as
+#    `externalsecrets... "authentik-staging-bootstrap" not found`.
 flux resume kustomization authentik-staging -n hayai-staging
 flux reconcile kustomization authentik-staging -n hayai-staging --with-source
+
+# 4. Force the bootstrap secret to re-sync from 1Password, verify
+kubectl -n hayai-staging annotate externalsecret authentik-staging-bootstrap \
+  force-sync="$(date +%s)" --overwrite
+kubectl -n hayai-staging get externalsecret authentik-staging-bootstrap
+#    expected: READY=True, STATUS=SecretSynced
+kubectl -n hayai-staging get pvc authentik-staging
+#    expected: PVC exists again (Bound once PostgreSQL starts)
+
+# 5. Only now resume Helm; it recreates PostgreSQL, server and
+#    worker, and the worker creates akadmin from the bootstrap hash
+#    and applies the built-in blueprints (default login flow etc.)
+flux resume helmrelease authentik-staging -n hayai-staging
+flux reconcile helmrelease authentik-staging -n hayai-staging
 kubectl -n hayai-staging get pods -w
 #    expected: postgresql, server and worker Running and Ready
 ```
 
 If the PVC stays `Terminating`, a pod still mounts it: check
 `kubectl -n hayai-staging get pods` and delete the remaining
-authentik pod first. Redis holds no durable staging state
-(persistence disabled) and needs no reset.
+authentik pod first. There is no Redis in staging (the 2026.11
+chart deploys none), so nothing else holds staging state.
+
+## Troubleshooting: login page shows "Not Found"
+
+Symptom (seen 2026-12-18 right after the reset): opening
+`https://auth-staging.devtom.ch/` redirects to
+`/flows/-/default/authentication/?next=/` and shows **Not Found**
+instead of the login form.
+
+Cause: that view looks up the brand's `flow_authentication`, and
+falls back to the first authentication-designated flow that passes
+policy. On a fresh/reset database neither exists until the worker
+finishes applying authentik's built-in blueprints, which create
+`default-authentication-flow`. The server pod reports Ready and
+serves traffic before that pass finishes, so the login page
+transiently 404s during first bootstrap. It is not a gateway/DNS
+problem if the authentik-branded Not Found page itself renders.
+
+Check, in order:
+
+```bash
+kubectl -n hayai-staging get pods
+#    server/worker/postgresql Running and Ready?
+kubectl -n hayai-staging logs deploy/authentik-staging-worker --tail=200 | grep -iE 'blueprint|error|exception'
+#    blueprint apply progress/errors; a hash-validation or
+#    blueprint error here is the real blocker, fix that first
+flux get kustomizations -n hayai-staging
+flux get helmreleases -n hayai-staging
+#    both Ready=True (the Kustomization now waits on the
+#    HelmRelease and both deployments, 15m timeout)
+```
+
+Then reload `https://auth-staging.devtom.ch/` — once the worker's
+blueprint pass has completed, the redirect lands on
+`/if/flow/default-authentication-flow/` with the "Hayai staging"
+title and the login form. If pods are Ready, the worker log shows
+no blueprint error, and the page still 404s after a few minutes,
+force one blueprint rediscovery pass and recheck:
+
+```bash
+kubectl -n hayai-staging rollout restart deploy/authentik-staging-worker
+kubectl -n hayai-staging rollout status deploy/authentik-staging-worker
+```
 
 ## Proving the hayai#357 blueprints in staging
 

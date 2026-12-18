@@ -171,7 +171,7 @@ spec:
           postgres:
             image:
               repository: docker.io/library/postgres
-              tag: 17.6
+              tag: 17.12
             env:
               TZ: Europe/Zurich
               POSTGRES_DB: hayai_metering

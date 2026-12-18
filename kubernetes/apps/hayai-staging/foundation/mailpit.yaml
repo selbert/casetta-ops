@@ -1,0 +1,80 @@
+---
+# Mailpit staging mail sink (Thomas, 2026-12-18; hayai#511/#512):
+# the only SMTP destination for staging Authentik/metering. Captured
+# synthetic recovery/set-password mail is inspected through the
+# internal UI/API (kubectl port-forward; no HTTPRoute) and cleared on
+# reset. No relay, no real delivery, no production mail or tokens.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mailpit
+  labels:
+    app.kubernetes.io/name: mailpit
+    app.kubernetes.io/part-of: hayai-staging
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mailpit
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mailpit
+        app.kubernetes.io/part-of: hayai-staging
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: mailpit
+          # Reviewed pin PRs only; explicit version+digest, never latest.
+          image: docker.io/axllent/mailpit:v1.35.1@sha256:1f1a10999bb1ff72519f4d2693b1e08d878dd90f3beeb6abb5ecf1889f960721
+          imagePullPolicy: IfNotPresent
+          ports:
+            - {name: smtp, containerPort: 1025}
+            - {name: ui, containerPort: 8025}
+          env:
+            - {name: MP_SMTP_BIND_ADDR, value: "0.0.0.0:1025"}
+            - {name: MP_UI_BIND_ADDR, value: "0.0.0.0:8025"}
+            - {name: MP_DATABASE, value: /data/mailpit.db}
+            - {name: MP_MAX_MESSAGES, value: "1000"}
+          resources:
+            requests: {cpu: 25m, memory: 64Mi}
+            limits: {cpu: 100m, memory: 128Mi}
+          readinessProbe:
+            httpGet: {path: /api/v1/info, port: ui}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /api/v1/info, port: ui}
+            periodSeconds: 20
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: data, mountPath: /data}
+      volumes:
+        # Disposable by design: reset deletes captured staging mail.
+        - name: data
+          emptyDir: {sizeLimit: 256Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mailpit
+  labels:
+    app.kubernetes.io/name: mailpit
+    app.kubernetes.io/part-of: hayai-staging
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: mailpit
+  ports:
+    - {name: smtp, port: 1025, targetPort: smtp}
+    - {name: ui, port: 8025, targetPort: ui}

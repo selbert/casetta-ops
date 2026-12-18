@@ -1,0 +1,16 @@
+---
+# app-template chart, same pinned version as production. The staging
+# OCIRepository is a separate object so staging chart pins move by
+# reviewed PR independently of production.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: OCIRepository
+metadata:
+  name: hayai-staging
+spec:
+  interval: 15m
+  layerSelector:
+    mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
+    operation: copy
+  ref:
+    tag: 5.4.0
+  url: oci://ghcr.io/bjw-s-labs/helm/app-template

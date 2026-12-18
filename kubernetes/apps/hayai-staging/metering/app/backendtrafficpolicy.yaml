@@ -1,0 +1,90 @@
+# Staging gateway abuse brakes (hayai#511): same limits as production;
+# machine route keeps request buffer + timeout. Load-test traffic uses
+# the Hayai app route, not these surfaces.
+---
+# Abuse brakes for the three metering hostnames (gateway rate
+# limiting before customer exposure). Local limits are per
+# Envoy replica (envoy-internal runs 2), so the effective
+# ceiling is roughly double; this is a flood brake for a
+# 1-replica metering backend, not per-tenant fairness.
+# mergeType StrategicMerge keeps the gateway-level compressor /
+# retry policy instead of replacing it. Gateway retry-on-reset
+# is safe for the machine POSTs: usage events carry UUID
+# idempotency keys (deduped by metering), heartbeats and
+# license revalidation are naturally idempotent, and reporters
+# retry unacknowledged batches themselves anyway.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: hayai-staging-metering-operator
+spec:
+  mergeType: StrategicMerge
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: hayai-staging-metering-operator
+  rateLimit:
+    local:
+      rules:
+        - limit:
+            requests: 120
+            unit: Minute
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: hayai-staging-portal
+spec:
+  mergeType: StrategicMerge
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: hayai-staging-portal
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: hayai-staging-portal-public
+  rateLimit:
+    local:
+      rules:
+        - limit:
+            requests: 300
+            unit: Minute
+---
+# Machine API (metering-staging.devtom.ch): signature verification is
+# the auth, so the brake here is about cost, not identity.
+# Legitimate load per Hayai instance is tiny by design: usage
+# batches of at most 200 events every 30s, a heartbeat every
+# 5min, license revalidation hourly -- roughly 2.2 req/min per
+# instance, so 600/min per replica still leaves room for
+# ~500 customer-hosted instances. Raise deliberately as the
+# fleet grows; a 429 makes reporters queue and retry, it does
+# not lose events.
+# requestBuffer caps the body (same pattern as plex): a
+# 200-event batch is tens of KiB, so 1Mi is generous headroom
+# and anything larger gets a 413 before metering sees it.
+# requestTimeout replaces the gateway-level 0s (disabled) for
+# this route only: ingestion must answer or fail, never hang a
+# reporter flush forever. Verify all three behaviours in the
+# EXPOSURE.md smoke tests (429 flood, 413 oversized, normal
+# signed batch still 200).
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: BackendTrafficPolicy
+metadata:
+  name: hayai-staging-metering-machine
+spec:
+  mergeType: StrategicMerge
+  targetRefs:
+    - group: gateway.networking.k8s.io
+      kind: HTTPRoute
+      name: hayai-staging-metering-machine
+  rateLimit:
+    local:
+      rules:
+        - limit:
+            requests: 600
+            unit: Minute
+  requestBuffer:
+    limit: 1Mi
+  timeout:
+    http:
+      requestTimeout: 30s

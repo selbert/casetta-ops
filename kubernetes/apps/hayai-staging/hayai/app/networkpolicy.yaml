@@ -1,0 +1,51 @@
+# Staging ingress intent (hayai#511), mirroring production with
+# envoy-internal. NetworkPolicies union: foundation isolation is the
+# namespace boundary (no production/other-namespace cross-talk); this
+# policy records the intended app ingress if foundation is tightened.
+---
+# Close the in-cluster bypass: only the envoy-internal data plane may
+# reach hayai (no internal route exists; envoy-internal was removed so
+# spoofed X-Hayai-* headers cannot reach the app through a second
+# gateway). Gateway auth is meaningless if any pod can call
+# hayai.hayai-staging.svc.cluster.local:8080 directly.
+# VERIFY after rollout: kubelet probes (node-originated) still pass under
+# Cilium, and pod label app.kubernetes.io/name=hayai matches the live pod.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: hayai
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: hayai
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: network
+          podSelector:
+            matchLabels:
+              gateway.envoyproxy.io/owning-gateway-namespace: network
+            matchExpressions:
+              - key: gateway.envoyproxy.io/owning-gateway-name
+                operator: In
+                values: [envoy-internal]
+      ports:
+        - {protocol: TCP, port: 8080}
+    # Prometheus scrape (internal-only metrics, 2026-12-15): only the
+    # Prometheus server pods in observability may reach the app port, for
+    # GET /q/metrics. /q/* has no HTTPRoute on app-staging.devtom.ch, so metrics
+    # are never internet-facing; this rule is the sole in-cluster path
+    # besides envoy-internal and does not admit forged identity headers
+    # (no gateway assertion secret in observability).
+    # VERIFY live label: kubectl -n observability get pods --show-labels
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - {protocol: TCP, port: 8080}

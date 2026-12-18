@@ -1,0 +1,58 @@
+---
+# Staging isolation (hayai#511): synthetic staging pods may talk to
+# each other and to cluster DNS, and may be reached by the internal
+# Envoy data plane and Prometheus. Everything else is denied in both
+# directions, so staging cannot reach production namespaces/services
+# or external SMTP, and production/other namespaces cannot reach
+# staging. Mailpit UI/API has no HTTPRoute (cluster-internal; smoke Job reads it).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: hayai-staging-isolation
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    # Same-namespace traffic: Hayai <-> metering <-> Authentik,
+    # Authentik/metering -> Mailpit SMTP, apps -> their databases.
+    - from:
+        - podSelector: {}
+    # Internal gateway only (auth/app/admin/portal/metering staging
+    # hostnames). No envoy-external, no public hostname, no tunnel.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: network
+      ports:
+        - {protocol: TCP, port: 80}
+        - {protocol: TCP, port: 8080}
+    # Prometheus scrape of internal-only /q/metrics.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - {protocol: TCP, port: 8080}
+  egress:
+    - to:
+        - podSelector: {}
+    # Internal gateway only, for Authentik provisioning/token
+    # exchange and smoke checks against *-staging.devtom.ch. The
+    # envoy-internal LB address is declared in
+    # kubernetes/apps/network/envoy-gateway/app/envoy.yaml
+    # (lbipam.cilium.io/ips); keep this /32 in sync with it. No
+    # external egress, no external SMTP, no production namespace.
+    - to:
+        - ipBlock: {cidr: 192.168.4.9/32}
+      ports:
+        - {protocol: TCP, port: 443}
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}

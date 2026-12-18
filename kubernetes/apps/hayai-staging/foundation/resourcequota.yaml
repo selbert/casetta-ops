@@ -1,0 +1,20 @@
+---
+# Aggregate staging ceiling (Thomas, 2026-12-18; hayai#509/#511):
+# maximum 4 CPU / 4GiB for the staging workload under load, enforced
+# on both requests and limits so a load test cannot borrow production
+# capacity. The k6 generator is accounted separately and must not run
+# in this namespace. Raising this ceiling is a reviewed PR decision,
+# not a load-test-time edit.
+apiVersion: v1
+kind: ResourceQuota
+metadata:
+  name: hayai-staging
+spec:
+  hard:
+    requests.cpu: "4"
+    requests.memory: 4Gi
+    limits.cpu: "4"
+    limits.memory: 4Gi
+    pods: "24"
+    persistentvolumeclaims: "6"
+    services: "16"

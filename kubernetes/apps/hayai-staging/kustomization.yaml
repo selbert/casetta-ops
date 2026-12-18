@@ -13,3 +13,18 @@ resources:
   # suspended app Kustomization: it only fetches the chart index, and
   # keeping it inside the suspended app makes Flate report it blocked.
   - ./authentik/app/helmrepository.yaml
+  # Staging foundation (hayai#511): aggregate resource ceiling,
+  # network isolation and the internal-only Mailpit sink.
+  - ./foundation/resourcequota.yaml
+  - ./foundation/limitrange.yaml
+  - ./foundation/networkpolicy.yaml
+  - ./foundation/cilium-apiserver-policy.yaml
+  - ./foundation/mailpit.yaml
+  # Full staging stack (hayai#511/#512/#513): Flux Kustomizations
+  # with dependsOn authentik-staging -> metering -> hayai ->
+  # dashboard/jobs. Merging deploys the stack; seed/smoke CronJobs
+  # then converge synthetic state automatically.
+  - ./metering/ks.yaml
+  - ./hayai/ks.yaml
+  - ./dashboard/ks.yaml
+  - ./jobs/ks.yaml

@@ -1,9 +1,10 @@
 """Idempotent staging seed Job (hayai#512).
 
-Runs as a CronJob so it self-heals after dependencies land (staging
-Authentik blueprint #510, metering portal-user API #151) and after a
-reset. Every step is resumable: state that metering returns exactly
-once (instance secrets, API-key secrets, licence tokens) is stored
+Runs immediately on deploy as Job hayai-staging-seed-initial, then
+every 15 minutes as CronJob hayai-staging-seed so it self-heals
+after dependencies land (staging Authentik blueprint #510,
+metering portal-user API #151) and after a reset. Every step is
+resumable: state that metering returns exactly once (instance secrets, API-key secrets, licence tokens) is stored
 incrementally in the generated Secret, never printed.
 
 Order: licence chain -> customers -> price plans -> instances ->
@@ -163,7 +164,7 @@ def ensure_api_key(t, state):
         "scopes": SCOPES, "validity": "P365D"})
     if status not in (200, 201):
         # Blueprint groups/provider (#510) may not be applied yet:
-        # fail this run, the CronJob retries. State so far is saved.
+        # fail this run; the CronJob repair loop retries. State so far is saved.
         raise RuntimeError(f"api key {t['tenantId']}: HTTP {status} {body.get('code')}")
     s["apiKeyId"] = body.get("keyId") or body.get("id")
     s["apiKeyUsername"] = body.get("username")
@@ -215,7 +216,7 @@ def ensure_recovery_stage():
     """Metering needs the recovery email-stage UUID, which Authentik
     generates. Discover it with the metering service-account token
     (blueprint grants view_emailstage) and patch it into the metering
-    deployment env; the CronJob re-applies it if Helm reconciles it
+    deployment env; the seed repair loop re-applies it if Helm reconciles it
     away. Pinning the pk in the blueprint would retire this."""
     token = os.environ.get("METERING_AUTHENTIK_API_TOKEN", "")
     if not token:

@@ -1,0 +1,52 @@
+# Immediate idempotent seed (hayai#512): Flux creates this Job as
+# soon as the staging jobs Kustomization first applies, so seeding
+# starts on deploy instead of waiting for the next CronJob tick.
+# The CronJob (seed-cronjob.yaml) remains the periodic repair loop
+# and derives its jobTemplate.spec from this Job via the kustomize
+# replacement in kustomization.yaml — edit the pod spec here only.
+# Generated credential material stays in-cluster.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: hayai-staging-seed-initial
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 1800
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: hayai-staging-seed
+        app.kubernetes.io/part-of: hayai-staging
+    spec:
+      restartPolicy: Never
+      serviceAccountName: hayai-staging-seed
+      automountServiceAccountToken: true
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: seed
+          # Stdlib-only scripts; no runtime installs (egress is
+          # closed). Pin digest in a reviewed follow-up pin PR.
+          image: docker.io/library/python:3.13-alpine
+          imagePullPolicy: IfNotPresent
+          command: ["python3", "/scripts/seed.py"]
+          env:
+            - {name: PYTHONPATH, value: /scripts}
+          envFrom:
+            - secretRef: {name: hayai-staging-metering-secret}
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: 100m, memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          volumeMounts:
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+      volumes:
+        - name: scripts
+          configMap: {name: hayai-staging-jobs-scripts}

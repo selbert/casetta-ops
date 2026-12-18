@@ -61,7 +61,7 @@ spec:
           app:
             image:
               repository: ghcr.io/selbert/hayai-metering
-              tag: native-v2.2.0@sha256:aaa71a75f4658576fadc2d1f785ca97da7eb8a272987a2e1edfac9934debc783
+              tag: native-v2.3.0@sha256:d6d260664e4b0a78a0e2fce477792d0ae68df12a1c944f13bd92dbb9f8a2aa7e
             env:
               TZ: Europe/Zurich
               QUARKUS_SHUTDOWN_TIMEOUT: 50s

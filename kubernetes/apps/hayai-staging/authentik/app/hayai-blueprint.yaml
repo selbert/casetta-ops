@@ -425,6 +425,20 @@ data:
           name: "Welcome to Hayai staging!"
           title: "Welcome to Hayai staging!"
           authentication: none
+      # Recovery flow first: the identification stage below references it
+      # via KeyOf, and Authentik resolves KeyOf only against entries
+      # already applied in this blueprint run. A forward reference makes
+      # the whole blueprint fail validation and roll back (status error,
+      # no objects created, observed 2026-12-18).
+      - model: authentik_flows.flow
+        state: present
+        id: flow-hayai-staging-recovery
+        identifiers: {slug: hayai-staging-recovery-flow}
+        attrs:
+          designation: recovery
+          name: "Hayai staging password recovery"
+          title: "Reset your Hayai staging password"
+          authentication: none
       - model: authentik_stages_identification.identificationstage
         state: present
         id: stage-staging-identification
@@ -449,15 +463,6 @@ data:
         identifiers: {name: hayai-staging-login}
         attrs:
           session_duration: hours=8
-      - model: authentik_flows.flow
-        state: present
-        id: flow-hayai-staging-recovery
-        identifiers: {slug: hayai-staging-recovery-flow}
-        attrs:
-          designation: recovery
-          name: "Hayai staging password recovery"
-          title: "Reset your Hayai staging password"
-          authentication: none
       - model: authentik_stages_identification.identificationstage
         state: present
         id: stage-staging-recovery-identification

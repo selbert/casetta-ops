@@ -10,6 +10,10 @@ spec:
   interval: 1h
   path: ./kubernetes/apps/hayai-staging/jobs/app
   prune: true
+  # Recreate the immediate seed Job when its (immutable) pod
+  # template changes, so a seed change reseeds on deploy instead
+  # of failing the apply or waiting for the CronJob repair tick.
+  force: true
   sourceRef: {kind: GitRepository, name: flux-system, namespace: flux-system}
   targetNamespace: hayai-staging
   wait: false

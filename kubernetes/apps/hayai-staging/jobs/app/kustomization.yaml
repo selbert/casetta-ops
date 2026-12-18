@@ -2,6 +2,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ./rbac.yaml
+  - ./seed-job.yaml
   - ./seed-cronjob.yaml
   - ./smoke-cronjob.yaml
   - ./reset-job.yaml
@@ -14,3 +15,17 @@ configMapGenerator:
       - reset.py=./scripts/reset.py
 generatorOptions:
   disableNameSuffixHash: true
+# Single source of truth for the seed pod spec: the periodic CronJob
+# copies jobTemplate.spec from the immediate Job, so the two can
+# never drift apart.
+replacements:
+  - source:
+      kind: Job
+      name: hayai-staging-seed-initial
+      fieldPath: spec
+    targets:
+      - select:
+          kind: CronJob
+          name: hayai-staging-seed
+        fieldPaths:
+          - spec.jobTemplate.spec

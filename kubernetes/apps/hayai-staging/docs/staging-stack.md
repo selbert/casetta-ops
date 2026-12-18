@@ -88,10 +88,22 @@ Deterministic public identifiers (no hand-copying):
   with the gateway ExternalSecrets by construction.
 
 Blueprint merged in casetta #1169; gateway OIDC and API-key
-provisioning converge once it applies, and seed/smoke retry on
-schedule until then — no manual step.
+provisioning converge once it applies. Seed starts immediately on
+deploy (Job `hayai-staging-seed-initial`) and retries every
+15 minutes until then — no manual step.
 
-## Seed (CronJob `hayai-staging-seed`, every 15m, idempotent)
+## Seed (immediate Job + CronJob repair every 15m, idempotent)
+
+Flux creates Job `hayai-staging-seed-initial` as soon as the jobs
+Kustomization applies, so first seeding starts on deploy rather
+than at the next quarter-hour tick. CronJob `hayai-staging-seed`
+then re-runs the same idempotent seed every 15 minutes as the
+repair loop (after the blueprint/metering dependencies land, after
+a reset, or after a failed run). The CronJob's `jobTemplate.spec`
+is copied from the Job by a kustomize replacement, so there is one
+pod spec to edit (`jobs/app/seed-job.yaml`); `force: true` on the
+jobs Kustomization recreates the Job when that template changes,
+so a seed change also reseeds immediately on deploy.
 
 `jobs/app/scripts/seed.py`, stdlib-only Python:
 

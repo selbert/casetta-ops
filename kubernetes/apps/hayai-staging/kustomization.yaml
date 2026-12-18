@@ -19,7 +19,6 @@ resources:
   - ./foundation/limitrange.yaml
   - ./foundation/networkpolicy.yaml
   - ./foundation/cilium-apiserver-policy.yaml
-  - ./foundation/cilium-authentik-postgres-policy.yaml
   - ./foundation/mailpit.yaml
   # Full staging stack (hayai#511/#512/#513): Flux Kustomizations
   # with dependsOn authentik-staging -> metering -> hayai ->

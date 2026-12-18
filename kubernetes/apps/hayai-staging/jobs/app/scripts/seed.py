@@ -95,12 +95,51 @@ def ensure_customer(t):
     if status == 201:
         log(f"customer created: {t['tenantId']}")
         return
-    if status == 409:
-        s2, _, detail = admin("GET", f"/api/v1/admin/customers/{t['tenantId']}")
-        if s2 == 200:
-            log(f"customer exists: {t['tenantId']}")
-            return
-    raise RuntimeError(f"customer {t['tenantId']}: HTTP {status} {body.get('code')}")
+    if status == 409 and isinstance(body, dict) \
+            and body.get("code") == "CUSTOMER_EXISTS":
+        # Idempotent rerun. Do not use GET /customers/{tenantId} as
+        # the existence proof: archived customers are not returned
+        # by the detail read model, so a previously seeded (then
+        # archived) staging customer 409s on create and 404s on
+        # detail. The list endpoint with includeArchived is the
+        # authoritative registry view; verify identity fields match
+        # the synthetic fixture before accepting it, and restore an
+        # archived fixture so the repair loop converges.
+        s2, _, summaries = admin(
+            "GET", "/api/v1/admin/customers?includeArchived=true")
+        if s2 == 200 and isinstance(summaries, list):
+            for summary in summaries:
+                customer = summary.get("customer", {}) \
+                    if isinstance(summary, dict) else {}
+                if customer.get("tenantId") != t["tenantId"]:
+                    continue
+                if customer.get("companyId") != t["companyId"] \
+                        or customer.get("environment") != t["environment"]:
+                    raise RuntimeError(
+                        f"customer {t['tenantId']}: exists with company "
+                        f"{customer.get('companyId')} environment "
+                        f"{customer.get('environment')}, expected "
+                        f"{t['companyId']} {t['environment']}")
+                if customer.get("archivedAt"):
+                    s3, _, restored = admin(
+                        "POST",
+                        f"/api/v1/admin/customers/{t['tenantId']}/restore",
+                        {})
+                    if s3 != 200:
+                        code = restored.get("code") \
+                            if isinstance(restored, dict) else None
+                        raise RuntimeError(
+                            f"customer {t['tenantId']}: restore HTTP "
+                            f"{s3} {code}")
+                    log(f"customer restored: {t['tenantId']}")
+                else:
+                    log(f"customer exists: {t['tenantId']}")
+                return
+        raise RuntimeError(
+            f"customer {t['tenantId']}: HTTP 409 CUSTOMER_EXISTS but "
+            f"registry list HTTP {s2} has no matching customer")
+    code = body.get("code") if isinstance(body, dict) else None
+    raise RuntimeError(f"customer {t['tenantId']}: HTTP {status} {code}")
 
 def ensure_price_plan(t):
     plan_id = "staging-plan-" + t["tenantId"].removeprefix("staging-tenant-").removesuffix("-prod") \
@@ -215,7 +254,8 @@ EXTRA_CUSTOMERS = [
 def ensure_recovery_stage():
     """Metering needs the recovery email-stage UUID, which Authentik
     generates. Discover it with the metering service-account token
-    (blueprint grants view_emailstage) and patch it into the metering
+    (blueprint grants global view_emailstage; object permission
+    alone 403s on the list endpoint) and patch it into the metering
     deployment env; the seed repair loop re-applies it if Helm reconciles it
     away. Pinning the pk in the blueprint would retire this."""
     token = os.environ.get("METERING_AUTHENTIK_API_TOKEN", "")

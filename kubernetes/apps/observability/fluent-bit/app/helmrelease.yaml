@@ -32,6 +32,16 @@ spec:
           tag kubernetes.*
           skip_empty_lines on
           skip_long_lines on
+          # Discover new pod log files within seconds, not the 60s
+          # default: short-lived Job pods (staging seed/smoke) finish
+          # long before a 60s refresh would first see their file.
+          refresh_interval 5
+          # Persist offsets on the node (hostPath /var/log): without a
+          # DB, a Fluent Bit restart starts at the end of every file
+          # and silently skips everything written while it was down.
+          db /var/log/flb_kube.db
+          db.sync normal
+          mem_buf_limit 10MB
 
       filters: |-
         [FILTER]
@@ -83,9 +93,57 @@ spec:
           format json_lines
           json_date_format iso8601
           compress gzip
-          log_response_payload false
+          # Default retry_limit is 1: a VictoriaLogs restart/upgrade
+          # drops chunks after a single retry. Retry until delivered;
+          # mem_buf_limit on the input applies backpressure instead
+          # of silently discarding logs.
+          retry_limit no_limits
+          # Surface VictoriaLogs rejection bodies in Fluent Bit logs
+          # instead of failing ingestion invisibly.
+          log_response_payload true
     dashboards:
       enabled: true
     serviceMonitor:
       enabled: true
+    # Alert when log shipping stalls or the output errors, so a
+    # broken pipeline is noticed without opening VictoriaLogs.
+    prometheusRule:
+      enabled: true
+      rules:
+        - alert: FluentBitNoOutputBytesProcessed
+          expr: sum by (instance) (rate(fluentbit_output_proc_bytes_total[5m])) == 0
+          for: 15m
+          labels:
+            severity: warning
+          annotations:
+            summary: Fluent Bit is not shipping logs to VictoriaLogs
+            message: >-
+              Fluent Bit instance {{ $labels.instance }} has not
+              processed any output bytes for at least 15 minutes.
+              Check the fluent-bit DaemonSet and VictoriaLogs pods in
+              the observability namespace.
+        - alert: FluentBitOutputErrors
+          expr: sum by (instance) (rate(fluentbit_output_errors_total[5m])) > 0
+          for: 10m
+          labels:
+            severity: warning
+          annotations:
+            summary: Fluent Bit output to VictoriaLogs is erroring
+            message: >-
+              Fluent Bit instance {{ $labels.instance }} is failing to
+              deliver logs to VictoriaLogs. Check its pod logs for the
+              VictoriaLogs response payload.
+    # Log collection must run on every node, including tainted
+    # control-plane nodes, or pods scheduled there ship no logs.
+    tolerations:
+      - key: node-role.kubernetes.io/control-plane
+        operator: Exists
+        effect: NoSchedule
+    resources:
+      requests:
+        cpu: 100m
+        memory: 128Mi
+      limits:
+        cpu: 500m
+        memory: 512Mi
     logLevel: warn

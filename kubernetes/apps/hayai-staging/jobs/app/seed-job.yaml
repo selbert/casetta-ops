@@ -5,6 +5,10 @@
 # and derives its jobTemplate.spec from this Job via the kustomize
 # replacement in kustomization.yaml — edit the pod spec here only.
 # Generated credential material stays in-cluster.
+# A script change also reruns this Job: the scripts ConfigMap
+# name carries a content hash (see kustomization.yaml), so the
+# volume reference in the immutable pod template changes and
+# Flux force: true recreates the Job on deploy.
 apiVersion: batch/v1
 kind: Job
 metadata:

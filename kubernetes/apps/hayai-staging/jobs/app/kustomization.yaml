@@ -13,8 +13,12 @@ configMapGenerator:
       - seed.py=./scripts/seed.py
       - smoke.py=./scripts/smoke.py
       - reset.py=./scripts/reset.py
-generatorOptions:
-  disableNameSuffixHash: true
+# Name-suffix hash stays ON (the kustomize default): any script
+# change renames this ConfigMap, kustomize rewrites the volume
+# reference in the seed Job, and Flux force: true (jobs/ks.yaml)
+# recreates the immutable Job, so a script fix reseeds
+# immediately on deploy instead of waiting for the CronJob
+# repair tick. Do not add disableNameSuffixHash here.
 # Single source of truth for the seed pod spec: the periodic CronJob
 # copies jobTemplate.spec from the immediate Job, so the two can
 # never drift apart.

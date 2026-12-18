@@ -66,6 +66,22 @@ spec:
         port: 53
         plugins:
           - name: errors
+          # Static answers for the staging hosts, pointing at the
+          # envoy-internal LB (192.168.4.9, declared in
+          # network/envoy-gateway/app/envoy.yaml). Forwarding these to
+          # k8s-gateway's LoadBalancer IP from inside the cluster did
+          # not resolve (seed: "Name has no usable address",
+          # 2026-12-18 21:21 CET, after #1187), so answer them here
+          # deterministically; everything else in the zone still
+          # falls through to k8s-gateway.
+          - name: hosts
+            configBlock: |-
+              192.168.4.9 auth-staging.devtom.ch
+              192.168.4.9 app-staging.devtom.ch
+              192.168.4.9 admin-staging.devtom.ch
+              192.168.4.9 portal-staging.devtom.ch
+              192.168.4.9 metering-staging.devtom.ch
+              fallthrough
           - name: forward
             parameters: . 192.168.4.7
           - name: cache

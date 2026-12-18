@@ -23,6 +23,14 @@ spec:
     authentik:
       secret_key: file:///authentik-staging-secret/secret-key
       error_reporting: {enabled: false}
+      # Automated install (hayai#510): base URL is required for the
+      # bootstrap admin to be created from config, and the synthetic
+      # akadmin email is staging-only. The password itself arrives as
+      # AUTHENTIK_BOOTSTRAP_PASSWORD_HASH on the worker (below), never
+      # as a plaintext Helm value.
+      web:
+        base_url: https://auth-staging.devtom.ch
+      bootstrap_email: akadmin@auth-staging.devtom.ch
       postgresql:
         password: file:///authentik-staging-secret/postgres-password
     server:
@@ -41,6 +49,10 @@ spec:
       replicas: 1
       deploymentAnnotations:
         reloader.stakater.com/auto: "true"
+      # Bootstrap variables are read by the worker on first startup
+      # only; envFrom keeps the hash out of git and out of the server.
+      envFrom:
+        - secretRef: {name: authentik-staging-bootstrap-secret}
       volumes:
         - name: authentik-staging-secret
           secret: {secretName: authentik-staging-secret}

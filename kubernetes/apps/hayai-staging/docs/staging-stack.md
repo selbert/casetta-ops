@@ -27,8 +27,8 @@ stack lives under `kubernetes/apps/hayai-staging/**`.
 
 Resource ceiling (Thomas): aggregate **4 CPU / 4GiB**, enforced by
 ResourceQuota on requests and limits. Steady-state limits: Authentik
-1250m/1856Mi (server + worker 500m/768Mi each, PostgreSQL
-250m/320Mi) + Mailpit 100m/96Mi + Hayai 1x(700m/416Mi) + metering
+1250m/1856Mi (server + worker 375m/672Mi each, PostgreSQL
+500m/512Mi) + Mailpit 100m/96Mi + Hayai 1x(700m/416Mi) + metering
 250m/320Mi + metering PostgreSQL 500m/320Mi = **2800m / 3008Mi**
 (70.0% CPU / 73.4% memory of quota). Seed + smoke Jobs running
 together add 200m/192Mi, for **3000m / 3200Mi** (75.0% / 78.1%) —

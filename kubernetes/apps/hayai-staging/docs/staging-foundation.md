@@ -39,7 +39,7 @@ Authentik-as-code hayai#357.
 - Every staging container carries explicit CPU and memory limits;
   the LimitRange default (250m/256Mi) is only a backstop for chart
   sidecars/init containers. Limit budget: Authentik 1250m/1856Mi
-  (server + worker 500m/768Mi each, PostgreSQL 250m/320Mi) +
+  (server + worker 375m/672Mi each, PostgreSQL 500m/512Mi) +
   Mailpit 100m/96Mi + Hayai 1x(700m/416Mi) + metering 250m/320Mi +
   metering PostgreSQL 500m/320Mi = 2800m / 3008Mi steady state;
   seed + smoke Jobs together reach 3000m / 3200Mi (78.1% of

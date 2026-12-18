@@ -24,21 +24,6 @@ spec:
         app.kubernetes.io/part-of: hayai-staging
     spec:
       restartPolicy: Never
-      # Staging hostnames exist only in LAN DNS (k8s-gateway/unifi-dns);
-      # cluster CoreDNS returns no address for them, so seed/smoke died
-      # with "Name has no usable address" resolving auth-staging.
-      # Pin them to the envoy-internal LB (192.168.4.9, declared in
-      # kubernetes/apps/network/envoy-gateway/app/envoy.yaml and already
-      # the one egress ipBlock the foundation NetworkPolicy allows).
-      # TLS/SNI still use the real hostname, so certificates validate.
-      hostAliases:
-        - ip: 192.168.4.9
-          hostnames:
-            - auth-staging.devtom.ch
-            - app-staging.devtom.ch
-            - admin-staging.devtom.ch
-            - portal-staging.devtom.ch
-            - metering-staging.devtom.ch
       serviceAccountName: hayai-staging-seed
       automountServiceAccountToken: true
       securityContext:

@@ -52,6 +52,32 @@ spec:
           - name: log
             configBlock: |-
               class error
+      # Stub zone for the cluster/LAN domain: devtom.ch names exist only
+      # in LAN DNS (k8s-gateway derives them from HTTPRoutes/Services),
+      # so pods resolving e.g. auth-staging.devtom.ch otherwise get no
+      # address from the upstream forwarder. Forward the whole zone to
+      # k8s-gateway (192.168.4.7, its LoadBalancer IP) instead of
+      # pinning hostAliases per pod. Known route names are answered by
+      # k8s_gateway directly (ttl 1 there, hence the short cache).
+      - zones:
+          - zone: devtom.ch
+            scheme: dns://
+            use_tcp: true
+        port: 53
+        plugins:
+          - name: errors
+          - name: forward
+            parameters: . 192.168.4.7
+          - name: cache
+            configBlock: |-
+              success 9984 5
+              denial 9984 5
+          - name: loop
+          - name: reload
+          - name: loadbalance
+          - name: log
+            configBlock: |-
+              class error
     affinity:
       nodeAffinity:
         requiredDuringSchedulingIgnoredDuringExecution:

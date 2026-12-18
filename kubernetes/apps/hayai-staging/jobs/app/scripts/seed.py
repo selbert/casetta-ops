@@ -222,7 +222,7 @@ def ensure_recovery_stage():
     if not token:
         log("recovery stage: no metering Authentik token in env")
         return
-    status, _, body = http("GET", AUTH + "/api/v3/stages/email/?name=hayai-recovery-email",
+    status, _, body = http("GET", AUTH_SERVICE + "/api/v3/stages/email/?name=hayai-recovery-email",
                            headers={"Authorization": "Bearer " + token})
     results = body.get("results", []) if isinstance(body, dict) else []
     if status != 200 or not results:

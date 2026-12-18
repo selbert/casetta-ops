@@ -55,7 +55,10 @@ manually by Thomas. No auto-promotion.
 
 Isolation: foundation NetworkPolicy allows same-namespace traffic,
 DNS, Prometheus scraping, envoy-internal ingress, and egress only to
-the envoy-internal gateway pods on 443. Seed/smoke resolve the
+the envoy-internal gateway pods on 10443 (Service port 443 after
+translation). Seed calls the Authentik API directly over
+`http://authentik-staging-server.hayai-staging.svc.cluster.local:80`;
+smoke resolves the
 `envoy-internal.network.svc.cluster.local` Service DNS name and send
 the logical `*-staging.devtom.ch` hostname as Host/TLS SNI (those
 names exist only in LAN DNS); metering reaches Authentik and Hayai

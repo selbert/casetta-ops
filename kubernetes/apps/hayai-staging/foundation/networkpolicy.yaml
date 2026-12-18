@@ -39,13 +39,15 @@ spec:
   egress:
     - to:
         - podSelector: {}
-    # Internal gateway only, for Authentik provisioning/token
-    # exchange and seed/smoke checks against *-staging.devtom.ch.
-    # Jobs resolve the envoy-internal Service DNS name
-    # (envoy-internal.network.svc.cluster.local) and send the logical
-    # staging hostname as Host/TLS SNI, so no LAN DNS name and no
-    # LoadBalancer /32 egress is needed. No external egress, no
-    # external SMTP, no production namespace.
+    # Internal gateway only, for smoke checks against
+    # *-staging.devtom.ch. Jobs resolve the envoy-internal Service
+    # DNS name (envoy-internal.network.svc.cluster.local:443) and
+    # send the logical staging hostname as Host/TLS SNI, so no LAN
+    # DNS name and no LoadBalancer /32 egress is needed. The policy
+    # port is the Envoy pod port after Service translation
+    # (443 -> 10443); allowing 443 here drops the SYN and the job
+    # times out. No external egress, no external SMTP, no
+    # production namespace.
     - to:
         - namespaceSelector:
             matchLabels:
@@ -58,7 +60,7 @@ spec:
                 operator: In
                 values: [envoy-internal]
       ports:
-        - {protocol: TCP, port: 443}
+        - {protocol: TCP, port: 10443}
     - to:
         - namespaceSelector:
             matchLabels:

@@ -96,6 +96,10 @@ class HttpHelperTest(unittest.TestCase):
         self.assertEqual(conn.host, "envoy-internal.network.svc.cluster.local")
         self.assertEqual(conn.port, 443)
         self.assertEqual(conn._logical_host, "app-staging.devtom.ch")
+        self.assertEqual(
+            common.AUTH_SERVICE,
+            "http://authentik-staging-server.hayai-staging"
+            ".svc.cluster.local:80")
         conn.close()
 
     def test_json_body(self):

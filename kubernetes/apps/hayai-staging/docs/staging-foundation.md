@@ -1,0 +1,87 @@
+# Hayai staging foundation and full-stack preparation (hayai#511)
+
+Status: foundation manifests prepared; full Hayai/metering/gateway stack
+not deployed yet. Parent epic hayai#509; load testing hayai#507;
+Authentik-as-code hayai#357.
+
+## Decisions in force (Thomas, 2026-12-18)
+
+- Internal-only hostnames: `auth-staging.devtom.ch`,
+  `app-staging.devtom.ch`, `admin-staging.devtom.ch`,
+  `portal-staging.devtom.ch`, `metering-staging.devtom.ch`. No public
+  staging DNS, Cloudflare tunnel or certificate surface.
+- Mailpit is the only staging SMTP destination. No real SMTP/delivery.
+- Staging data is synthetic, disposable and resettable.
+- Aggregate staging ceiling: **4 CPU / 4GiB**, enforced by namespace
+  ResourceQuota on requests and limits. The k6 generator is accounted
+  separately and does not run in `hayai-staging`.
+- **Reviewed staging pin PRs only**: explicit version+digest candidate
+  pin to staging, staging smoke, then a separate reviewed production
+  pin PR with the same digest, merged manually by Thomas. No automatic
+  pin update, auto-merge or auto-promotion.
+
+## What the foundation change applies
+
+- `foundation/resourcequota.yaml`: 4 CPU / 4GiB aggregate ceiling plus
+  pod/PVC/service guardrails.
+- `foundation/limitrange.yaml`: explicit-resource backstop for chart
+  sidecars/init containers; load-test cells still set their own
+  requests/limits inside the quota.
+- `foundation/networkpolicy.yaml`: staging pods may reach each other
+  and cluster DNS; ingress only from staging itself, the internal
+  Envoy namespace (ports 80/8080) and Prometheus metrics scraping
+  (8080). Staging cannot reach production or external SMTP.
+- `foundation/mailpit.yaml`: one internal-only Mailpit sink, pinned by
+  version+digest, capped at 1000 messages, disposable `emptyDir`
+  storage, no HTTPRoute. Inspect captured mail with
+  `kubectl -n hayai-staging port-forward svc/mailpit 8025:8025`, then
+  open `http://127.0.0.1:8025`. Captured links/tokens are staging
+  credentials: never paste them into chat or issues.
+- Staging Authentik resources are reduced to 850m CPU / 1536Mi of
+  limits so the full stack fits the ceiling. Indicative limit budget:
+  Authentik 850m/1536Mi + Mailpit 100m/128Mi + Hayai 2x(1 CPU/512Mi) +
+  metering 2x(250m/384Mi) + metering PostgreSQL 250m/384Mi =
+  3.6 CPU / 3712Mi, inside 4 CPU / 4GiB with headroom. Final Hayai and
+  metering cell sizing is measured by hayai#507, not assumed here.
+
+Merge order: this foundation may merge before or after the Authentik
+unsuspend PR, manually by Thomas on green checks on the exact head.
+If it merges first, Mailpit and the quota/isolation policies apply
+while Authentik remains suspended. Never auto-merge casetta/Authentik.
+
+## Still blocked before the full stack PR
+
+The full Hayai + metering + metering PostgreSQL + Envoy OIDC stack
+must not invent provider client IDs or reference production secrets.
+It waits for staging Authentik activation and staging blueprint proof
+(hayai#510), then uses staging-only 1Password items (vault
+`Kubernetes`, fresh generated values, never production copies):
+
+| Item | Fields | Purpose |
+|---|---|---|
+| `authentik-staging` | `SECRET_KEY`, `POSTGRES_PASSWORD` | staging Authentik + its PostgreSQL |
+| `hayai-staging-oidc` | `CLIENT_SECRET` | gateway browser provider client secret |
+| `hayai-staging-metering-operator-oidc` | `CLIENT_SECRET` | gateway operator provider client secret |
+| `hayai-staging-portal-oidc` | `CLIENT_SECRET` | gateway portal provider client secret |
+| `hayai-staging-metering` | `METERING_ADMIN_TOKEN`, `METERING_LICENSE_SIGNING_KEY`, `METERING_AUTHENTIK_API_TOKEN`, `METERING_AUTHENTIK_OAUTH_CLIENT_ID`, `POSTGRES_PASSWORD`, `METERING_OPERATOR_GATEWAY_ASSERTION_SECRET`, `METERING_OPERATOR_CSRF_SECRET`, `METERING_PORTAL_GATEWAY_ASSERTION_SECRET`, `METERING_PORTAL_CSRF_SECRET`, `METERING_INSTANCE_SECRET_ENCRYPTION_KEY` | staging metering env, its PostgreSQL, gateway assertion copies, instance-secret encryption |
+
+Notes: the staging licence signing chain must not cross-validate with
+production trust roots. `METERING_INSTANCE_SECRET_ENCRYPTION_KEY` is
+the env form of `metering.instance-secret-encryption-key` (Base64
+32 bytes) and fails closed when unset. OIDC client secrets stay in
+gateway-only items, never in the metering env item. Confirm the
+private GHCR pull mechanism for `hayai-staging` before first app
+deploy; do not widen package visibility to make staging work.
+
+## Verification after merge
+
+```bash
+kubectl -n hayai-staging get resourcequota,limitrange,networkpolicy
+kubectl -n hayai-staging get deploy,svc,pods -l app.kubernetes.io/name=mailpit
+kubectl -n hayai-staging port-forward svc/mailpit 8025:8025
+```
+
+Expected: quota shows 4 CPU / 4GiB hard limits, Mailpit is ready, the
+UI loads only through the port-forward, and no staging hostname is
+publicly resolvable. Production rendering is unchanged: this change
+touches only `kubernetes/apps/hayai-staging/**`.

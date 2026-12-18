@@ -13,3 +13,11 @@ resources:
   # suspended app Kustomization: it only fetches the chart index, and
   # keeping it inside the suspended app makes Flate report it blocked.
   - ./authentik/app/helmrepository.yaml
+  # Staging foundation (hayai#511): aggregate resource ceiling,
+  # network isolation and the internal-only Mailpit sink. These apply
+  # with the namespace; the full Hayai/metering stack stays blocked on
+  # staging Authentik providers and staging-only secrets.
+  - ./foundation/resourcequota.yaml
+  - ./foundation/limitrange.yaml
+  - ./foundation/networkpolicy.yaml
+  - ./foundation/mailpit.yaml

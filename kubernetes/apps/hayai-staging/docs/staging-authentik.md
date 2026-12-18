@@ -13,11 +13,11 @@ production login.
   with its own PostgreSQL PVC, Redis, ExternalSecret and internal-only
   route `auth-staging.devtom.ch` (envoy-internal only; no public
   hostname, no Cloudflare tunnel).
-- The Flux Kustomization `authentik-staging` is **`suspend: true`**.
-  Merging this change creates only the namespace, the HelmRepository
-  (chart index only) and the suspended Kustomization. Nothing
-  deploys until Thomas creates the staging secrets and unsuspends
-  it manually.
+- The Flux Kustomization `authentik-staging` was created
+  **`suspend: true`** and is unsuspended by the follow-up change of
+  2026-12-18 (hayai#510), after Thomas created the staging-only
+  1Password item `authentik-staging`. Merging that change deploys
+  staging Authentik into `hayai-staging`.
 - No production Authentik, gateway, DNS, secret or blueprint file is
   edited. No production data, users or secrets are copied to staging.
 
@@ -28,19 +28,20 @@ not need them.
 
 ## Manual steps for Thomas (in order)
 
-1. In 1Password (vault `Kubernetes`) create item `authentik-staging`
-   with independently generated fields `SECRET_KEY`
-   (`openssl rand -base64 60`) and `POSTGRES_PASSWORD`
-   (`openssl rand -base64 36`). Do not copy production values.
-2. Merge this PR manually (Authentik change: never auto-merge).
+1. ✅ Done 2026-12-18: in 1Password (vault `Kubernetes`) item
+   `authentik-staging` created with independently generated fields
+   `SECRET_KEY` and `POSTGRES_PASSWORD`. Production values were not
+   copied.
+2. ✅ Done: staging namespace PR merged manually (Authentik change:
+   never auto-merge).
 3. Verify only the namespace, HelmRepository and suspended
-   Kustomization exist:
+   Kustomization exist before merging the unsuspend change:
    `kubectl get ns hayai-staging` and
    `kubectl -n hayai-staging get kustomization authentik-staging`
    (expected: `SUSPENDED=True`, no Authentik pods yet).
-4. Unsuspend in a small follow-up PR removing `suspend: true` from
-   `kubernetes/apps/hayai-staging/authentik/ks.yaml`, merge manually,
-   and wait for Flux. Expected: ExternalSecret syncs
+4. Merge the unsuspend PR (removes `suspend: true` from
+   `kubernetes/apps/hayai-staging/authentik/ks.yaml`) manually, and
+   wait for Flux. Expected: ExternalSecret syncs
    `authentik-staging-secret`, PostgreSQL/Redis/server/worker pods in
    `hayai-staging` become ready.
 5. Open `https://auth-staging.devtom.ch` on the LAN, complete the

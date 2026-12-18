@@ -5,7 +5,7 @@ at runtime (staging egress is closed by NetworkPolicy anyway).
 Secrets are never printed: log lines carry identifiers and status
 codes only.
 """
-import base64, hashlib, json, os, ssl, time, urllib.error, urllib.request
+import base64, hashlib, json, os, ssl, time, urllib.error, urllib.parse, urllib.request
 
 NS = "hayai-staging"
 METERING = "http://hayai-metering-app.hayai-staging.svc.cluster.local:8080"
@@ -37,7 +37,6 @@ def http(method, url, body=None, headers=None, form=None, timeout=30):
     data = None
     hdrs = dict(headers or {})
     if form is not None:
-        import urllib.parse
         data = urllib.parse.urlencode(form).encode()
         hdrs["Content-Type"] = "application/x-www-form-urlencoded"
     elif body is not None:

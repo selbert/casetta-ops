@@ -111,15 +111,16 @@ def admin(method, path, body=None, token=None):
 
 # --- Kubernetes API (in-cluster service account) ---
 _K8S = "https://kubernetes.default.svc"
-def k8s(method, path, body=None):
+def k8s(method, path, body=None, content_type=None):
     token = open("/var/run/secrets/kubernetes.io/serviceaccount/token").read().strip()
     ctx = ssl.create_default_context(
         cafile="/var/run/secrets/kubernetes.io/serviceaccount/ca.crt")
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(_K8S + path, data=data, method=method, headers={
         "Authorization": "Bearer " + token,
-        "Content-Type": "application/merge-patch+json" if method == "PATCH"
-        else "application/json"})
+        "Content-Type": content_type or (
+            "application/merge-patch+json" if method == "PATCH"
+            else "application/json")})
     try:
         with urllib.request.urlopen(req, timeout=30, context=ctx) as r:
             return r.status, _json(r.read())

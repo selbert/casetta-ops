@@ -1311,7 +1311,7 @@
     {
       "id": 100,
       "type": "table",
-      "title": "Staging CPU limits vs 4 CPU ceiling",
+      "title": "Staging CPU limits vs 6 CPU ceiling",
       "description": "Prometheus scrape status per pod: UP = last scrape succeeded, DOWN = last scrape failed.",
       "datasource": {
         "type": "prometheus",
@@ -1424,7 +1424,7 @@
     {
       "id": 101,
       "type": "table",
-      "title": "Staging memory limits vs 4GiB ceiling",
+      "title": "Staging memory limits vs 6GiB ceiling",
       "description": "Prometheus scrape status per pod: UP = last scrape succeeded, DOWN = last scrape failed.",
       "datasource": {
         "type": "prometheus",

@@ -12,7 +12,8 @@ Authentik-as-code hayai#357.
   staging DNS, Cloudflare tunnel or certificate surface.
 - Mailpit is the only staging SMTP destination. No real SMTP/delivery.
 - Staging data is synthetic, disposable and resettable.
-- Aggregate staging ceiling: **4 CPU / 4GiB**, enforced by namespace
+- Aggregate staging ceiling: **6 CPU / 6GiB** (raised from
+  4 CPU / 4GiB by Thomas on 2026-12-18), enforced by namespace
   ResourceQuota on requests and limits. The k6 generator is accounted
   separately and does not run in `hayai-staging`.
 - **Reviewed staging pin PRs only**: explicit version+digest candidate
@@ -22,7 +23,7 @@ Authentik-as-code hayai#357.
 
 ## What the foundation change applies
 
-- `foundation/resourcequota.yaml`: 4 CPU / 4GiB aggregate ceiling plus
+- `foundation/resourcequota.yaml`: 6 CPU / 6GiB aggregate ceiling plus
   pod/PVC/service guardrails.
 - `foundation/limitrange.yaml`: explicit-resource backstop for chart
   sidecars/init containers; load-test cells still set their own
@@ -38,13 +39,15 @@ Authentik-as-code hayai#357.
   credentials: never paste them into chat or issues.
 - Every staging container carries explicit CPU and memory limits;
   the LimitRange default (250m/256Mi) is only a backstop for chart
-  sidecars/init containers. Limit budget: Authentik 1250m/1856Mi
-  (server + worker 375m/672Mi each, PostgreSQL 500m/512Mi) +
-  Mailpit 100m/96Mi + Hayai 1x(700m/416Mi) + metering 250m/320Mi +
-  metering PostgreSQL 500m/320Mi = 2800m / 3008Mi steady state;
-  seed + smoke Jobs together reach 3000m / 3200Mi (78.1% of
-  `limits.memory`); worst-case surge (extra Hayai + metering pods
-  plus both Jobs) peaks at 3950m / 3936Mi, inside 4 CPU / 4GiB.
+  sidecars/init containers. Limit budget: Authentik 1500m/2048Mi
+  (server + worker restored to 500m/768Mi each, PostgreSQL
+  500m/512Mi) + Mailpit 100m/96Mi + Hayai 1x(700m/416Mi) +
+  metering 250m/320Mi + metering PostgreSQL 500m/320Mi =
+  3050m / 3200Mi steady state; seed + smoke Jobs together reach
+  3250m / 3392Mi (55.2% of `limits.memory`); worst-case surge
+  (extra Hayai + metering pods plus both Jobs) peaks at
+  4200m / 4128Mi, inside 6 CPU / 6GiB with headroom for Authentik
+  rolling-update surge as well.
   One baseline Hayai replica preserves the load-test pod size;
   load cells scale replicas explicitly.
   Final load-test cell sizing is measured by hayai#507, not

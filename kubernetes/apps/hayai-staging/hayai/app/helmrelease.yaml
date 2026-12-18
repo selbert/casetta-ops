@@ -22,7 +22,7 @@ spec:
     controllers:
       hayai:
         # One baseline replica in staging: preserves the load-test
-        # pod size (700m/416Mi) inside the 4 CPU / 4GiB ceiling while
+        # pod size (700m/416Mi) inside the 6 CPU / 6GiB ceiling while
         # Authentik and metering PostgreSQL get realistic limits.
         # Load-test cells scale replicas explicitly (hayai#507).
         replicas: 1

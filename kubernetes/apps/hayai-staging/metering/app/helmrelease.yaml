@@ -1,7 +1,7 @@
 # Hayai metering staging (hayai#511): production topology transformed
 # to internal-only staging hosts (admin/portal/metering-staging), one
 # metering replica and its own PostgreSQL on the staging PVC, inside
-# the 4 CPU / 4GiB namespace ceiling. Image pins are reviewed
+# the 6 CPU / 6GiB namespace ceiling. Image pins are reviewed
 # version+digest candidates; move only by reviewed staging pin PR.
 # Secrets are staging-only ExternalSecrets; the licence chain Secret
 # is generated in-cluster by the seed Job (ephemeral staging root,

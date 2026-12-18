@@ -25,26 +25,26 @@ Flux order: `authentik-staging` -> `hayai-staging-metering` ->
 Production manifests and rendering are untouched; every file in this
 stack lives under `kubernetes/apps/hayai-staging/**`.
 
-Resource ceiling (Thomas): aggregate **4 CPU / 4GiB**, enforced by
-ResourceQuota on requests and limits. Steady-state limits: Authentik
-1250m/1856Mi (server + worker 375m/672Mi each, PostgreSQL
+Resource ceiling (Thomas): aggregate **6 CPU / 6GiB**, enforced by
+ResourceQuota on requests and limits. Raised from 4 CPU / 4GiB on
+2026-12-18: squeezing Authentik into the smaller ceiling (server/
+worker cut to 250m/576Mi, then 375m/672Mi; PostgreSQL at
+250m/320Mi producing no logs and no endpoints) stalled Helm
+upgrades and rollbacks, so Authentik resources are restored
+instead of trimmed further. Steady-state limits: Authentik
+1500m/2048Mi (server + worker 500m/768Mi each, PostgreSQL
 500m/512Mi) + Mailpit 100m/96Mi + Hayai 1x(700m/416Mi) + metering
-250m/320Mi + metering PostgreSQL 500m/320Mi = **2800m / 3008Mi**
-(70.0% CPU / 73.4% memory of quota). Seed + smoke Jobs running
-together add 200m/192Mi, for **3000m / 3200Mi** (75.0% / 78.1%) —
-below the KubeQuotaAlmostFull threshold in normal operation. (The
-previous sizing summed to 3776Mi steady state and 4032Mi with both
-Jobs, 98.44% of `limits.memory`, because the Authentik PostgreSQL
-limit and the LimitRange-default CPU limits were missing from the
-budget; every container now carries explicit CPU and memory limits.)
-Worst-case rolling-update surge (one extra Hayai pod + one extra
-metering pod + both Jobs) peaks at 3950m / 3936Mi, still inside the
-ceiling; that transient may re-trigger the quota alert but no pod
-pends on quota. Hayai pod sizing is unchanged — it is the load-test
-target (hayai#507) — but staging runs one baseline replica instead
-of two, freeing budget for Authentik server/worker (250m/576Mi
-proved too tight: Helm upgrade stalled with the server deployment
-Failed) and metering PostgreSQL (50% CPU throttling at 250m).
+250m/320Mi + metering PostgreSQL 500m/320Mi = **3050m / 3200Mi**
+(50.8% CPU / 52.1% memory of quota). Seed + smoke Jobs running
+together add 200m/192Mi, for **3250m / 3392Mi** (54.2% / 55.2%) —
+well below the KubeQuotaAlmostFull threshold. Worst-case
+rolling-update surge (one extra Hayai pod + one extra metering pod
++ both Jobs) peaks at 4200m / 4128Mi, inside the ceiling with
+headroom for Authentik surge pods too, so no pod pends on quota.
+Hayai pod sizing is unchanged — it is the load-test target
+(hayai#507) — and staging runs one baseline replica; load cells
+scale replicas explicitly inside the ceiling. Metering PostgreSQL
+keeps its raised 500m CPU limit (50% throttling at 250m).
 Load-test cells scale Hayai replicas explicitly inside the ceiling
 rather than raising it silently. The k6 generator is accounted separately
 and must not run in this namespace. Image pins are explicit

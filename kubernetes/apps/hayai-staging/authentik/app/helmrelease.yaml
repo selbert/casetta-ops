@@ -40,13 +40,11 @@ spec:
     # contract with staging hostnames/secrets instead.
     blueprints:
       configMaps: [authentik-staging-branding-blueprint, authentik-staging-hayai-blueprint]
-    # Single-replica staging inside a hard 4 CPU / 4GiB namespace
-    # quota: the default RollingUpdate surge (one extra server and
-    # worker pod, 672Mi limit each) cannot be admitted when seed/
-    # smoke jobs are running, which stalls the upgrade and can
-    # leave the PostgreSQL StatefulSet pod uncreated (no logs, no
-    # endpoints, No route to host). Recreate trades a brief staging
-    # outage for upgrades that always fit the quota.
+    # Single-replica disposable staging: Recreate trades a brief
+    # staging outage for upgrades that never depend on surge
+    # headroom in the namespace quota (2026-12-18: RollingUpdate
+    # surge stalled upgrades/rollbacks inside the old 4 CPU / 4GiB
+    # ceiling; the ceiling is now 6 CPU / 6GiB, Recreate stays).
     global:
       deploymentStrategy:
         type: Recreate
@@ -80,7 +78,7 @@ spec:
         - {name: authentik-staging-branding-assets, mountPath: /data/media/public/branding, readOnly: true}
       resources:
         requests: {cpu: 100m, memory: 384Mi}
-        limits: {cpu: 375m, memory: 672Mi}
+        limits: {cpu: 500m, memory: 768Mi}
     worker:
       replicas: 1
       deploymentAnnotations:
@@ -103,7 +101,7 @@ spec:
         - {name: authentik-staging-branding-assets, mountPath: /data/media/public/branding, readOnly: true}
       resources:
         requests: {cpu: 100m, memory: 384Mi}
-        limits: {cpu: 375m, memory: 672Mi}
+        limits: {cpu: 500m, memory: 768Mi}
     postgresql:
       enabled: true
       auth:
@@ -118,9 +116,9 @@ spec:
         # PostgreSQL gets a realistic staging budget (2026-12-18:
         # at 250m/320Mi the pod produced no logs and Authentik got
         # No route to host on the ClusterIP, i.e. no endpoints).
-        # Offset exactly by trimming server+worker limits above
-        # (500m/768Mi -> 375m/672Mi each), so the Authentik total
-        # and the 4 CPU / 4GiB staging ceiling are unchanged.
+        # Server+worker are restored to 500m/768Mi each; Thomas
+        # raised the staging ceiling to 6 CPU / 6GiB instead of
+        # offsetting this by trimming Authentik again.
         resources:
           requests: {cpu: 100m, memory: 256Mi}
           limits: {cpu: 500m, memory: 512Mi}

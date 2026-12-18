@@ -192,10 +192,10 @@ spec:
                 - ALL
             resources:
               requests:
-                cpu: 50m
+                cpu: 100m
                 memory: 160Mi
               limits:
-                cpu: 250m
+                cpu: 500m
                 memory: 320Mi
     defaultPodOptions:
       securityContext:

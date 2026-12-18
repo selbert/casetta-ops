@@ -12,7 +12,7 @@ hand-copying client IDs or generated secrets.
 | Surface | Host (envoy-internal only) | Workload |
 |---|---|---|
 | Authentik | `auth-staging.devtom.ch` | `authentik/` (existing) |
-| Hayai app/API/agent | `app-staging.devtom.ch` | `hayai/` (2 replicas) |
+| Hayai app/API/agent | `app-staging.devtom.ch` | `hayai/` (1 baseline replica; load cells scale explicitly) |
 | Operator UI | `admin-staging.devtom.ch` | `metering/` (1 replica) |
 | Customer portal | `portal-staging.devtom.ch` | `metering/` |
 | Machine metering | `metering-staging.devtom.ch` | exact usage/heartbeat/licence POSTs only |
@@ -27,24 +27,26 @@ stack lives under `kubernetes/apps/hayai-staging/**`.
 
 Resource ceiling (Thomas): aggregate **4 CPU / 4GiB**, enforced by
 ResourceQuota on requests and limits. Steady-state limits: Authentik
-750m/1472Mi (server + worker 250m/576Mi each, PostgreSQL
-250m/320Mi) + Mailpit 100m/96Mi + Hayai 2x(700m/416Mi) + metering
-250m/320Mi + metering PostgreSQL 250m/320Mi = **2750m / 3040Mi**
-(68.8% CPU / 74.2% memory of quota). Seed + smoke Jobs running
-together add 200m/192Mi, for **2950m / 3232Mi** (73.8% / 78.9%) —
+1250m/1856Mi (server + worker 500m/768Mi each, PostgreSQL
+250m/320Mi) + Mailpit 100m/96Mi + Hayai 1x(700m/416Mi) + metering
+250m/320Mi + metering PostgreSQL 500m/320Mi = **2800m / 3008Mi**
+(70.0% CPU / 73.4% memory of quota). Seed + smoke Jobs running
+together add 200m/192Mi, for **3000m / 3200Mi** (75.0% / 78.1%) —
 below the KubeQuotaAlmostFull threshold in normal operation. (The
 previous sizing summed to 3776Mi steady state and 4032Mi with both
 Jobs, 98.44% of `limits.memory`, because the Authentik PostgreSQL
 limit and the LimitRange-default CPU limits were missing from the
 budget; every container now carries explicit CPU and memory limits.)
 Worst-case rolling-update surge (one extra Hayai pod + one extra
-metering pod + both Jobs) peaks at 3900m / 3968Mi, still inside the
+metering pod + both Jobs) peaks at 3950m / 3936Mi, still inside the
 ceiling; that transient may re-trigger the quota alert but no pod
 pends on quota. Hayai pod sizing is unchanged — it is the load-test
-target (hayai#507); the trims are Authentik/metering/Mailpit/Job
-overhead. If Authentik OOMKills at 576Mi during blueprint apply,
-raise it and trim elsewhere in the same PR rather than raising the
-ceiling silently. The k6 generator is accounted separately
+target (hayai#507) — but staging runs one baseline replica instead
+of two, freeing budget for Authentik server/worker (250m/576Mi
+proved too tight: Helm upgrade stalled with the server deployment
+Failed) and metering PostgreSQL (50% CPU throttling at 250m).
+Load-test cells scale Hayai replicas explicitly inside the ceiling
+rather than raising it silently. The k6 generator is accounted separately
 and must not run in this namespace. Image pins are explicit
 version+digest reviewed candidates (Hayai/metering native pins, same
 as production at preparation time); promotion is staging pin PR ->

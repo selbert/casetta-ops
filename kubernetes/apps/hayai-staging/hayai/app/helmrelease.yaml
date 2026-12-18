@@ -161,7 +161,8 @@ spec:
               APP_TENANCY_TENANT_STAGING_TENANT_10_PROD_MAX_CONCURRENT: '64'
               APP_TENANCY_TENANT_STAGING_TENANT_10_PROD_BYTES_PER_MINUTE: '1073741824'
               APP_AGENT_ENABLED: 'true'
-              APP_METERING_CENTRAL_URL: https://metering-staging.devtom.ch
+              # In-cluster service DNS: metering-staging.devtom.ch is LAN-DNS only.
+              APP_METERING_CENTRAL_URL: http://hayai-metering-app.hayai-staging.svc.cluster.local:8080
               APP_METERING_EXPECTED_ENVIRONMENT: prod
               APP_METERING_EXPECTED_COMPANY_ID: hayai-staging
               APP_METERING_FLUSH_INTERVAL: PT5S

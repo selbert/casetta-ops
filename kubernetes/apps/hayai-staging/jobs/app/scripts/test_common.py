@@ -55,6 +55,7 @@ class HttpHelperTest(unittest.TestCase):
             result = common.http(*args, **kwargs)
         build_opener.assert_called_once()
         self.assertIs(build_opener.call_args.args[0], common.NoRedirect)
+        self._build_opener = build_opener
         return result
 
     def test_get_without_form_or_body(self):
@@ -79,6 +80,23 @@ class HttpHelperTest(unittest.TestCase):
         self.assertEqual(request.get_method(), "GET")
         self.assertEqual(request.full_url, "https://app-staging.devtom.ch/")
         self.assertIsNone(request.data)
+
+    def test_staging_host_uses_gateway_service_dns(self):
+        """Staging hostnames are Host/SNI only; connect via Service DNS."""
+        opener = FakeOpener(FakeResponse(body=b'{"ok": true}'))
+        status, _, body = self.call_http(
+            opener, "GET", "https://app-staging.devtom.ch/")
+        self.assertEqual((status, body), (200, {"ok": True}))
+        handlers = self._build_opener.call_args.args
+        self.assertEqual(len(handlers), 2)
+        self.assertIsInstance(handlers[1], common._GatewayHTTPSHandler)
+        request = opener.requests[0]
+        self.assertEqual(request.get_header("Host"), "app-staging.devtom.ch")
+        conn = common._GatewayHTTPSConnection("app-staging.devtom.ch", timeout=7)
+        self.assertEqual(conn.host, "envoy-internal.network.svc.cluster.local")
+        self.assertEqual(conn.port, 443)
+        self.assertEqual(conn._logical_host, "app-staging.devtom.ch")
+        conn.close()
 
     def test_json_body(self):
         opener = FakeOpener(FakeResponse(body=b'{"created": true}'))

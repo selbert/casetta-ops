@@ -5,7 +5,7 @@ at runtime (staging egress is closed by NetworkPolicy anyway).
 Secrets are never printed: log lines carry identifiers and status
 codes only.
 """
-import base64, hashlib, json, os, ssl, time, urllib.error, urllib.parse, urllib.request
+import base64, hashlib, http.client, json, os, socket, ssl, time, urllib.error, urllib.parse, urllib.request
 
 NS = "hayai-staging"
 METERING = "http://hayai-metering-app.hayai-staging.svc.cluster.local:8080"
@@ -15,6 +15,16 @@ APP = "https://app-staging.devtom.ch"
 ADMIN_HOST = "https://admin-staging.devtom.ch"
 PORTAL = "https://portal-staging.devtom.ch"
 METERING_HOST = "https://metering-staging.devtom.ch"
+# Logical staging hostnames above are routing/TLS identities, not DNS
+# names the jobs resolve: *-staging.devtom.ch exists only in LAN DNS.
+# Seed/smoke connect to the envoy-internal Service DNS name and send
+# the logical hostname as Host + TLS SNI, so gateway routing, OIDC
+# issuers and certificate verification behave exactly as through the
+# LoadBalancer, without depending on LAN/CoreDNS stub resolution.
+GATEWAY_SERVICE = "envoy-internal.network.svc.cluster.local"
+STAGING_HOSTS = {"auth-staging.devtom.ch", "app-staging.devtom.ch",
+                 "admin-staging.devtom.ch", "portal-staging.devtom.ch",
+                 "metering-staging.devtom.ch"}
 
 # Synthetic staging registry: operator tenant + 10 prod-profile
 # tenants (hayai#507 first load-test target). Deterministic IDs are
@@ -33,6 +43,26 @@ TENANTS = [OPERATOR] + [
 def log(msg):
     print(msg, flush=True)
 
+class _GatewayHTTPSConnection(http.client.HTTPSConnection):
+    """HTTPS to the envoy-internal Service, SNI = logical staging host."""
+    def __init__(self, host, timeout=None, context=None):
+        logical = urllib.parse.urlsplit("//" + host).hostname
+        super().__init__(GATEWAY_SERVICE, 443, timeout=timeout, context=context)
+        self._logical_host = logical
+    def connect(self):
+        raw = socket.create_connection((self.host, self.port), self.timeout,
+                                       self.source_address)
+        try:
+            self.sock = self._context.wrap_socket(
+                raw, server_hostname=self._logical_host)
+        except Exception:
+            raw.close()
+            raise
+
+class _GatewayHTTPSHandler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_GatewayHTTPSConnection, req, context=self._context)
+
 def http(method, url, body=None, headers=None, form=None, timeout=30):
     data = None
     hdrs = dict(headers or {})
@@ -42,9 +72,14 @@ def http(method, url, body=None, headers=None, form=None, timeout=30):
     elif body is not None:
         data = json.dumps(body).encode()
         hdrs["Content-Type"] = "application/json"
+    parsed = urllib.parse.urlsplit(url)
+    via_gateway = parsed.hostname in STAGING_HOSTS
+    if via_gateway:
+        hdrs.setdefault("Host", parsed.hostname)
     req = urllib.request.Request(url, data=data, method=method, headers=hdrs)
     # Do not follow redirects: smoke asserts on them.
-    opener = urllib.request.build_opener(NoRedirect)
+    opener = (urllib.request.build_opener(NoRedirect, _GatewayHTTPSHandler())
+              if via_gateway else urllib.request.build_opener(NoRedirect))
     try:
         with opener.open(req, timeout=timeout) as r:
             raw = r.read()

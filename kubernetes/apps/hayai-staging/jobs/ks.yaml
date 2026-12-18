@@ -13,6 +13,9 @@ spec:
   # Recreate the immediate seed Job when its (immutable) pod
   # template changes, so a seed change reseeds on deploy instead
   # of failing the apply or waiting for the CronJob repair tick.
+  # Script changes count: the scripts ConfigMap name carries a
+  # content hash, so editing a script changes the Job's volume
+  # reference and therefore its template.
   force: true
   sourceRef: {kind: GitRepository, name: flux-system, namespace: flux-system}
   targetNamespace: hayai-staging

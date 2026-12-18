@@ -103,7 +103,13 @@ a reset, or after a failed run). The CronJob's `jobTemplate.spec`
 is copied from the Job by a kustomize replacement, so there is one
 pod spec to edit (`jobs/app/seed-job.yaml`); `force: true` on the
 jobs Kustomization recreates the Job when that template changes,
-so a seed change also reseeds immediately on deploy.
+so a seed change also reseeds immediately on deploy. Script
+changes count too: the scripts ConfigMap name carries a
+kustomize content hash (`disableNameSuffixHash` must stay off
+in `jobs/app/kustomization.yaml`), so editing any script
+renames the ConfigMap, changes the Job's volume
+reference/template, and Flux recreates and reruns the Job on
+deploy instead of waiting for the 15-minute repair tick.
 
 `jobs/app/scripts/seed.py`, stdlib-only Python:
 

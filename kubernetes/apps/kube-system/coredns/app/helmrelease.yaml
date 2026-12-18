@@ -37,6 +37,16 @@ spec:
               fallthrough in-addr.arpa ip6.arpa
           - name: autopath
             parameters: "@kubernetes"
+          # Staging Authentik issuer (auth-staging.devtom.ch) exists
+          # only in LAN DNS, but Envoy Gateway must resolve it
+          # in-cluster for OIDC discovery/JWKS/token exchange; the
+          # issuer identity cannot be a service DNS name. Answer
+          # just that name with the envoy-internal LB and fall
+          # through for everything else. Jobs/apps use service DNS.
+          - name: hosts
+            configBlock: |-
+              192.168.4.9 auth-staging.devtom.ch
+              fallthrough
           - name: forward
             parameters: . /etc/resolv.conf
           - name: cache

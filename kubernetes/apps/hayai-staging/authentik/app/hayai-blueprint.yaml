@@ -69,6 +69,14 @@ data:
         identifiers: {name: hayai-metering-apikeys}
         attrs:
           permissions:
+            # Global (not only object-scoped on the groups below):
+            # metering preflights group existence via the list endpoint
+            # GET /api/v3/core/groups/?name=hayai-users, and Authentik
+            # list endpoints require the global view permission; object
+            # permission alone returns HTTP 403 (observed 2026-12-18,
+            # seed API-key provisioning). Staging-only, read-only.
+            # add_user_to_group stays object-scoped per group below.
+            - authentik_core.view_group
             - authentik_core.add_user
             - authentik_core.view_user
             - authentik_core.change_user
@@ -84,6 +92,13 @@ data:
         identifiers: {name: hayai-metering-portal-users}
         attrs:
           permissions:
+            # Global view_group for the same list-endpoint reason as
+            # the apikeys role above: portal-user provisioning looks
+            # up hayai-customer-admins/viewers via
+            # GET /api/v3/core/groups/?name=...; object permission
+            # alone 403s. add/remove_user_from_group stay
+            # object-scoped per group below. Staging-only, read-only.
+            - authentik_core.view_group
             - authentik_core.reset_user_password
             # Global (not only object-scoped on the stage below):
             # the seed Job discovers the recovery stage UUID via

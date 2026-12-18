@@ -35,8 +35,19 @@ production login.
   `akadmin@auth-staging.devtom.ch`) creates the built-in `akadmin`
   account on first startup against an empty database. Only the
   password *hash* reaches the cluster; the password Thomas types
-  stays in 1Password. MFA/passkey enrolment is still a first-login
-  step — it cannot be declared in config.
+  stays in 1Password. There is **no MFA in staging, ever** (Thomas,
+  2026-12-18): login is password-only, for `akadmin` and for every
+  synthetic user.
+- The Hayai identity layer is **one auto-instantiated blueprint**
+  (`authentik/app/hayai-blueprint.yaml`, `instantiate: "true"`,
+  hayai#510): groups, group-derived claim mappings, scope/portal
+  policies, password-only authentication + recovery flows, the four
+  OAuth2 providers/applications with deterministic client IDs
+  (`hayai-staging`, `hayai-staging-api`,
+  `hayai-staging-metering-operator`, `hayai-staging-portal`),
+  synthetic users, and the metering provisioning service account +
+  API token. Secrets arrive via the `authentik-staging-blueprint`
+  ExternalSecret and `!Env`; see "Staging blueprint" below.
 - No production Authentik, gateway, DNS, secret or blueprint file is
   edited. No production data, users or secrets are copied to staging.
 
@@ -73,10 +84,9 @@ not need them.
    already started once without them (2026-12-18), so the database
    must be reset once — next section. Every later reset recreates
    `akadmin` from config automatically.
-5. After the reset, open `https://auth-staging.devtom.ch` on the
-   LAN, log in as `akadmin` with `BOOTSTRAP_PASSWORD`, and enrol
-   MFA/passkey. Create only synthetic test users/groups. The
-   initial-setup flow should no longer be offered.
+5. ✅ Done 2026-12-18: Thomas logged in as `akadmin` with
+   `BOOTSTRAP_PASSWORD` (password-only; no MFA enrolment in
+   staging). The initial-setup flow is not offered.
 6. Smoke-check isolation: staging login works; production
    `auth.hayai.ch` is unchanged; staging hostname does not resolve
    publicly.
@@ -86,8 +96,10 @@ not need them.
 Staging data is synthetic and disposable (Thomas, 2026-12-18), so
 reset is the default recovery path and the way to rotate the
 bootstrap admin password: update `BOOTSTRAP_PASSWORD` +
-`BOOTSTRAP_PASSWORD_HASH` in 1Password, then reset. MFA enrolment
-is wiped too and must be repeated at first login.
+`BOOTSTRAP_PASSWORD_HASH` in 1Password, then reset. The blueprint
+recreates groups/providers/flows/synthetic users/service account
+from Git + 1Password on the fresh database; nothing is re-created
+by hand and there is no MFA to re-enrol.
 
 ```bash
 # 1. Stop Flux/Helm from recreating anything mid-reset
@@ -165,8 +177,8 @@ flux get helmreleases -n hayai-staging
 Then reload `https://auth-staging.devtom.ch/` — once the worker's
 blueprint pass has completed, the Hayai brand bound to that
 hostname applies and the redirect lands on
-`/if/flow/default-authentication-flow/` with the "Hayai staging"
-title, hayai. logo and the login form. The built-in default brand
+`/if/flow/hayai-staging-authentication-flow/` with the "Hayai
+staging" title, hayai. logo and the password-only login form. The built-in default brand
 is untouched, so a different hostname still shows stock authentik
 branding. If pods are Ready, the worker log shows
 no blueprint error, and the page still 404s after a few minutes,
@@ -177,30 +189,104 @@ kubectl -n hayai-staging rollout restart deploy/authentik-staging-worker
 kubectl -n hayai-staging rollout status deploy/authentik-staging-worker
 ```
 
-## Proving the hayai#357 blueprints in staging
+## Staging blueprint (hayai#510)
 
-Only after the steps above and after casetta PR #1148 (blueprints,
-every blueprint `instantiate: "false"`) is reconciled against a live
-production export:
+Automation rule (Thomas, 2026-12-18): no manual staging setup.
+Thomas creates staging-only secret values in 1Password and merges
+reviewed PRs; Flux, ExternalSecrets and the blueprint do everything
+else. No Authentik UI configuration, no blueprint-by-blueprint
+approval, no MFA, no hand-copying client IDs or secrets.
 
-1. Mount the blueprint ConfigMap in staging only, with staging
-   provider redirect URIs/client secrets from staging-only 1Password
-   fields. Keep `instantiate: "false"` for the first mount.
-2. Take a staging database snapshot/PVC backup (synthetic data, but
-   the restore procedure itself is part of the proof).
-3. Instantiate one blueprint at a time manually in staging, starting
-   with groups, then scope mappings, then providers/applications,
-   then flows/recovery/brand.
-4. Verify claim output with synthetic users: browser provider has no
-   audience override, machine provider audience is explicit,
-   group-derived `hayai:*` claims and tenant/company/environment
-   attributes match production semantics, and Include claims in
-   id_token is ON.
-5. Export staging objects and diff against the blueprint files; record
-   drift/gaps in hayai#357.
-6. Only then prepare the production wiring PR: fresh production
-   Authentik database backup first, manual merge/apply by Thomas,
-   same claim verification, documented rollback.
+The single blueprint mirrors the **live production contract**
+(gateway SecurityPolicies, metering permissions runbook), not the
+unwired production blueprint draft (casetta PR #1148), whose claim
+shape predates the live scalar claims. In particular:
+
+- Browser provider slug `hayai`, client ID `hayai-staging`,
+  authorization-code + refresh only, redirect
+  `https://app-staging.devtom.ch/oauth2/callback`, **no audience
+  override** (aud = client ID, so end-session/logout works).
+- Machine provider slug `hayai-api`, client ID `hayai-staging-api`,
+  **client-credentials only** (app-password exchange; tenants never
+  get the provider client secret), scalar
+  `aud=https://app-staging.devtom.ch/api`.
+- Operator slug `hayai-metering-operator`, client ID
+  `hayai-staging-metering-operator`, redirect
+  `https://admin-staging.devtom.ch/oauth2/callback`; portal slug
+  `hayai-portal`, client ID `hayai-staging-portal`, redirect
+  `https://portal-staging.devtom.ch/oauth2/callback`. Logout
+  redirects (root and `/oauth2/logout`) are registered on all three
+  browser providers.
+- All providers: RS256 signing (built-in self-signed key pair), no
+  encryption, 15-minute access tokens, Include claims in id_token
+  ON, `default-invalidation-flow` (full SSO logout, no silent
+  re-authentication), implicit-consent authorization flow,
+  password-only staging authentication flow.
+- Claims are group-derived, never requested-scope-derived:
+  `hayai:detect/validate/parse/convert` scope mappings (separate
+  browser/machine variants) emit scalar `hayai_tenant_id`,
+  `hayai_company_id`, `hayai_environment` and space-separated
+  `hayai_scopes`; the `hayai-scope-authorization` expression policy
+  (policy engine mode All, with the `hayai-users` group binding)
+  refuses an unentitled `hayai:*` scope. Operator mapping emits
+  `groups` + comma-joined `hayai_operator_groups`; portal mapping
+  emits `groups`, `hayai_customer_groups`, `hayai_tenant_id`,
+  `hayai_tenant_ids`, `hayai_company_id`, `hayai_environment`
+  (comma-joined scalars). Portal access is one expression policy
+  (customer-admins **or** customer-viewers), not two group bindings
+  whose AND/OR semantics would need live verification.
+- Synthetic users (passwords from 1Password item
+  `hayai-staging-users`): `staging-operator` (hayai-users, all
+  `hayai-api-*`, hayai-metering-admins; tenant
+  `staging-operator-test`), `staging-customer-admin` and
+  `staging-customer-viewer` (customer group only — no browser
+  conversion; tenant `staging-customer-test`, company
+  `staging-customer`, environment `test`).
+- Metering provisioner: service account `hayai-metering` (no
+  groups) with roles `hayai-metering-apikeys` and
+  `hayai-metering-portal-users` carrying exactly the metering
+  runbook permissions, object-scoped group rights, view rights on
+  the `hayai-recovery-email` stage, and API token
+  `hayai-metering-api` whose value is the
+  `METERING_AUTHENTIK_API_TOKEN` field of item
+  `hayai-staging-metering`. No superuser, no `view_token_key`, no
+  admin-interface access.
+- Recovery flow `hayai-staging-recovery-flow` (identification →
+  email → password prompt → user write, never-create,
+  `activate_user_on_success: false`) sends only to the in-cluster
+  Mailpit sink (`mailpit.hayai-staging.svc.cluster.local:1025`,
+  from the foundation change, casetta draft #1166). Merge #1166
+  before or with this change; without Mailpit, recovery mail fails
+  visibly and nothing leaves the cluster. The email stage UUID is
+  generated by authentik: the full-stack change must resolve
+  `METERING_AUTHENTIK_PORTAL_RECOVERY_EMAIL_STAGE` by stage name
+  (`hayai-recovery-email`) through an in-cluster job/API lookup,
+  never by hand-copying it.
+
+Secret inventory for this change (vault `Kubernetes`, staging-only
+values, created by Thomas): `hayai-staging-oidc`,
+`hayai-staging-api-oidc`, `hayai-staging-metering-operator-oidc`,
+`hayai-staging-portal-oidc` (each `CLIENT_SECRET`),
+`hayai-staging-users` (`OPERATOR_PASSWORD`,
+`CUSTOMER_ADMIN_PASSWORD`, `CUSTOMER_VIEWER_PASSWORD`),
+`hayai-staging-metering` (`METERING_AUTHENTIK_API_TOKEN` among its
+fields). If an item/field name differs, the ExternalSecret stays
+not-ready and the blueprint fails in the worker log — fix the name,
+never paste a value into git/chat.
+
+Verification after merge + Flux (no setup steps, checks only):
+worker log shows the `hayai-staging` blueprint instance applied
+without error; `https://auth-staging.devtom.ch/` shows the
+password-only "Hayai staging" login; `staging-operator` can log in
+with `OPERATOR_PASSWORD` and is not asked for MFA; discovery
+documents answer at
+`https://auth-staging.devtom.ch/application/o/hayai/.well-known/openid-configuration`
+(and the `hayai-api`, `hayai-metering-operator`, `hayai-portal`
+slugs) with the deterministic client IDs above. Claim-level proof
+(browser no-aud, machine aud, negative scope test, portal/operator
+groups) is recorded on hayai#510 once the staging gateway/stack
+change lands; production blueprint instantiation stays a separate
+manual decision after a verified production backup (hayai#357).
 
 ## Rollback / teardown
 
@@ -216,8 +302,9 @@ production export:
 
 ## Rules that stay in force
 
-- Authentik changes are manual-merge/manual-apply only; no auto-merge,
-  no unattended blueprint instantiation.
+- Authentik changes are manual-merge only; no auto-merge. Staging
+  blueprints auto-instantiate by design (disposable synthetic
+  database); production blueprint instantiation remains manual.
 - Secrets live in 1Password and reach the cluster via ExternalSecrets;
   git contains references only.
 - Upgrade Authentik one major at a time, staging first, fresh backup

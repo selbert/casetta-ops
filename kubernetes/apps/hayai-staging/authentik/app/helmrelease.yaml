@@ -20,14 +20,17 @@ spec:
       version: 2026.11.0
       sourceRef: {kind: HelmRepository, name: authentik-staging}
   values:
-    # Only the separate Hayai brand for auth-staging.devtom.ch is
-    # mounted (see brand-blueprint.yaml); authentik's built-in
-    # default brand is not modified. The hayai#357 blueprints (casetta
-    # PR #1148, instantiate: "false") are mounted in staging only in
-    # the follow-up manual step documented in
-    # ../../docs/staging-authentik.md, after live-export reconciliation.
+    # Two blueprints, both auto-instantiated: the separate Hayai
+    # brand for auth-staging.devtom.ch (brand-blueprint.yaml;
+    # authentik's built-in default brand is not modified) and the
+    # single Hayai staging identity blueprint (hayai-blueprint.yaml,
+    # hayai#510: groups, claims, providers, password-only flows,
+    # synthetic users, metering service account). The production
+    # blueprint draft (casetta PR #1148, instantiate: "false") is
+    # NOT mounted here; staging mirrors the live production
+    # contract with staging hostnames/secrets instead.
     blueprints:
-      configMaps: [authentik-staging-branding-blueprint]
+      configMaps: [authentik-staging-branding-blueprint, authentik-staging-hayai-blueprint]
     authentik:
       secret_key: file:///authentik-staging-secret/secret-key
       error_reporting: {enabled: false}
@@ -67,6 +70,10 @@ spec:
       # only; envFrom keeps the hash out of git and out of the server.
       envFrom:
         - secretRef: {name: authentik-staging-bootstrap-secret}
+        # Blueprint !Env secrets (client secrets, synthetic user
+        # passwords, metering API token) from staging-only 1Password
+        # items; worker-only, the server never sees them.
+        - secretRef: {name: authentik-staging-blueprint-secret}
       volumes:
         - name: authentik-staging-secret
           secret: {secretName: authentik-staging-secret}

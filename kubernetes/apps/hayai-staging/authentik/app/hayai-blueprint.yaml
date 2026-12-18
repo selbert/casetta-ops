@@ -1,0 +1,831 @@
+---
+# Hayai staging Authentik blueprint (hayai#510, epic hayai#509).
+#
+# ONE blueprint, auto-instantiated (instantiate: "true"), applied
+# atomically by the worker: groups, scope mappings, scope/portal
+# policies, password-only authentication + recovery flows, the four
+# OAuth2 providers/applications, synthetic users, the metering
+# provisioning service account + API token, and the staging brand's
+# flow pins. No manual Authentik UI setup and no
+# blueprint-by-blueprint approval: Thomas creates the staging-only
+# 1Password secret values and merges the reviewed PR; Flux and this
+# blueprint do the rest. Re-applying is idempotent (state: present
+# everywhere); resetting the disposable staging database recreates
+# the whole identity layer from Git + 1Password.
+#
+# Contract: this mirrors the LIVE production contract (gateway
+# SecurityPolicies + metering runbook), not the unwired production
+# blueprint draft (casetta PR #1148, instantiate: "false"), whose
+# claim shape predates the live hayai_scopes / hayai_operator_groups
+# / hayai_customer_groups scalar claims. Differences from production
+# are staging-only and deliberate:
+#   - internal hostnames auth/app/admin/portal-staging.devtom.ch,
+#     machine audience https://app-staging.devtom.ch/api;
+#   - deterministic public client IDs (hayai-staging,
+#     hayai-staging-api, hayai-staging-metering-operator,
+#     hayai-staging-portal) so gateway/metering manifests never
+#     hand-copy generated IDs;
+#   - password-only login, NO MFA stage ever in staging (Thomas,
+#     2026-12-18): the authentication flow is identification +
+#     password + user login, with no authenticator-validation stage
+#     and no passwordless/WebAuthn stage;
+#   - synthetic users/service account with passwords/token from
+#     staging-only 1Password items via ExternalSecret + !Env;
+#   - recovery mail goes to the in-cluster Mailpit sink only.
+# Application/provider slugs and group names keep the production
+# shape (hayai, hayai-api, hayai-metering-operator, hayai-portal;
+# hayai-users, hayai-api-*, hayai-metering-admins,
+# hayai-customer-*) so metering/gateway code paths are identical.
+#
+# Secrets: never in this file (casetta-ops is public). Client
+# secrets, synthetic passwords and the metering API token arrive as
+# worker environment variables from the authentik-staging-blueprint
+# ExternalSecret (see externalsecret.yaml) and are read with !Env.
+# If an env var is missing the blueprint fails visibly in the worker
+# log instead of inventing a value.
+#
+# Signing: RS256 via authentik's built-in self-signed certificate
+# key pair (created by authentik's own system blueprints on a fresh
+# database; if this blueprint runs first, its !Find fails and the
+# worker retries on the next discovery pass). No encryption key:
+# tokens are signed JWTs, never JWEs, exactly like production.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: authentik-staging-hayai-blueprint
+data:
+  hayai-staging.yaml: |
+    # yaml-language-server: $schema=https://goauthentik.io/blueprints/schema.json
+    version: 1
+    metadata:
+      name: hayai-staging
+      labels:
+        blueprints.goauthentik.io/instantiate: "true"
+        blueprints.goauthentik.io/description: "Hayai staging identity: groups, claims, providers, flows, synthetic users"
+    entries:
+      - model: authentik_rbac.role
+        state: present
+        id: role-hayai-metering-apikeys
+        identifiers: {name: hayai-metering-apikeys}
+        attrs:
+          permissions:
+            - authentik_core.add_user
+            - authentik_core.view_user
+            - authentik_core.change_user
+            - authentik_core.add_token
+            - authentik_core.view_token
+            - authentik_core.change_token
+            - authentik_core.delete_token
+            - authentik_core.set_token_key
+            - authentik_events.view_event
+      - model: authentik_rbac.role
+        state: present
+        id: role-hayai-metering-portal-users
+        identifiers: {name: hayai-metering-portal-users}
+        attrs:
+          permissions:
+            - authentik_core.reset_user_password
+      - model: authentik_core.group
+        state: present
+        id: group-hayai-users
+        identifiers: {name: hayai-users}
+        attrs: {is_superuser: false, parents: [], roles: []}
+        permissions:
+          - {permission: view_group, role: !KeyOf role-hayai-metering-apikeys}
+          - {permission: add_user_to_group, role: !KeyOf role-hayai-metering-apikeys}
+      - model: authentik_core.group
+        state: present
+        id: group-hayai-api-detect
+        identifiers: {name: hayai-api-detect}
+        attrs: {is_superuser: false, parents: [], roles: []}
+        permissions:
+          - {permission: view_group, role: !KeyOf role-hayai-metering-apikeys}
+          - {permission: add_user_to_group, role: !KeyOf role-hayai-metering-apikeys}
+      - model: authentik_core.group
+        state: present
+        id: group-hayai-api-validate
+        identifiers: {name: hayai-api-validate}
+        attrs: {is_superuser: false, parents: [], roles: []}
+        permissions:
+          - {permission: view_group, role: !KeyOf role-hayai-metering-apikeys}
+          - {permission: add_user_to_group, role: !KeyOf role-hayai-metering-apikeys}
+      - model: authentik_core.group
+        state: present
+        id: group-hayai-api-parse
+        identifiers: {name: hayai-api-parse}
+        attrs: {is_superuser: false, parents: [], roles: []}
+        permissions:
+          - {permission: view_group, role: !KeyOf role-hayai-metering-apikeys}
+          - {permission: add_user_to_group, role: !KeyOf role-hayai-metering-apikeys}
+      - model: authentik_core.group
+        state: present
+        id: group-hayai-api-convert
+        identifiers: {name: hayai-api-convert}
+        attrs: {is_superuser: false, parents: [], roles: []}
+        permissions:
+          - {permission: view_group, role: !KeyOf role-hayai-metering-apikeys}
+          - {permission: add_user_to_group, role: !KeyOf role-hayai-metering-apikeys}
+      - model: authentik_core.group
+        state: present
+        id: group-hayai-metering-admins
+        identifiers: {name: hayai-metering-admins}
+        attrs: {is_superuser: false, parents: [], roles: []}
+      - model: authentik_core.group
+        state: present
+        id: group-hayai-customer-admins
+        identifiers: {name: hayai-customer-admins}
+        attrs: {is_superuser: false, parents: [], roles: []}
+        permissions:
+          - {permission: view_group, role: !KeyOf role-hayai-metering-portal-users}
+          - {permission: add_user_to_group, role: !KeyOf role-hayai-metering-portal-users}
+          - {permission: remove_user_from_group, role: !KeyOf role-hayai-metering-portal-users}
+      - model: authentik_core.group
+        state: present
+        id: group-hayai-customer-viewers
+        identifiers: {name: hayai-customer-viewers}
+        attrs: {is_superuser: false, parents: [], roles: []}
+        permissions:
+          - {permission: view_group, role: !KeyOf role-hayai-metering-portal-users}
+          - {permission: add_user_to_group, role: !KeyOf role-hayai-metering-portal-users}
+          - {permission: remove_user_from_group, role: !KeyOf role-hayai-metering-portal-users}
+      - model: authentik_providers_oauth2.scopemapping
+        state: present
+        id: mapping-browser-detect
+        identifiers: {name: "Hayai staging browser hayai:detect"}
+        attrs:
+          scope_name: "hayai:detect"
+          description: "Group-derived hayai_scopes + tenant/company/environment; no aud override (browser)"
+          expression: |
+              attrs = request.user.attributes or {}
+              groups = sorted(g.name for g in request.user.ak_groups.all())
+              return {
+                  "groups": groups,
+                  "hayai_tenant_id": attrs.get("hayai_tenant_id", ""),
+                  "hayai_company_id": attrs.get("hayai_company_id", ""),
+                  "hayai_environment": attrs.get("hayai_environment", ""),
+                  "hayai_scopes": " ".join(sorted(
+                      op for op in ("detect", "validate", "parse", "convert")
+                      if f"hayai-api-{op}" in groups
+                  )),
+              }
+      - model: authentik_providers_oauth2.scopemapping
+        state: present
+        id: mapping-browser-validate
+        identifiers: {name: "Hayai staging browser hayai:validate"}
+        attrs:
+          scope_name: "hayai:validate"
+          description: "Group-derived hayai_scopes + tenant/company/environment; no aud override (browser)"
+          expression: |
+              attrs = request.user.attributes or {}
+              groups = sorted(g.name for g in request.user.ak_groups.all())
+              return {
+                  "groups": groups,
+                  "hayai_tenant_id": attrs.get("hayai_tenant_id", ""),
+                  "hayai_company_id": attrs.get("hayai_company_id", ""),
+                  "hayai_environment": attrs.get("hayai_environment", ""),
+                  "hayai_scopes": " ".join(sorted(
+                      op for op in ("detect", "validate", "parse", "convert")
+                      if f"hayai-api-{op}" in groups
+                  )),
+              }
+      - model: authentik_providers_oauth2.scopemapping
+        state: present
+        id: mapping-browser-parse
+        identifiers: {name: "Hayai staging browser hayai:parse"}
+        attrs:
+          scope_name: "hayai:parse"
+          description: "Group-derived hayai_scopes + tenant/company/environment; no aud override (browser)"
+          expression: |
+              attrs = request.user.attributes or {}
+              groups = sorted(g.name for g in request.user.ak_groups.all())
+              return {
+                  "groups": groups,
+                  "hayai_tenant_id": attrs.get("hayai_tenant_id", ""),
+                  "hayai_company_id": attrs.get("hayai_company_id", ""),
+                  "hayai_environment": attrs.get("hayai_environment", ""),
+                  "hayai_scopes": " ".join(sorted(
+                      op for op in ("detect", "validate", "parse", "convert")
+                      if f"hayai-api-{op}" in groups
+                  )),
+              }
+      - model: authentik_providers_oauth2.scopemapping
+        state: present
+        id: mapping-browser-convert
+        identifiers: {name: "Hayai staging browser hayai:convert"}
+        attrs:
+          scope_name: "hayai:convert"
+          description: "Group-derived hayai_scopes + tenant/company/environment; no aud override (browser)"
+          expression: |
+              attrs = request.user.attributes or {}
+              groups = sorted(g.name for g in request.user.ak_groups.all())
+              return {
+                  "groups": groups,
+                  "hayai_tenant_id": attrs.get("hayai_tenant_id", ""),
+                  "hayai_company_id": attrs.get("hayai_company_id", ""),
+                  "hayai_environment": attrs.get("hayai_environment", ""),
+                  "hayai_scopes": " ".join(sorted(
+                      op for op in ("detect", "validate", "parse", "convert")
+                      if f"hayai-api-{op}" in groups
+                  )),
+              }
+      - model: authentik_providers_oauth2.scopemapping
+        state: present
+        id: mapping-machine-detect
+        identifiers: {name: "Hayai staging machine hayai:detect"}
+        attrs:
+          scope_name: "hayai:detect"
+          description: "Group-derived hayai_scopes + tenant/company/environment + staging API aud (machine)"
+          expression: |
+              attrs = request.user.attributes or {}
+              groups = sorted(g.name for g in request.user.ak_groups.all())
+              return {
+                  "aud": "https://app-staging.devtom.ch/api",
+                  "groups": groups,
+                  "hayai_tenant_id": attrs.get("hayai_tenant_id", ""),
+                  "hayai_company_id": attrs.get("hayai_company_id", ""),
+                  "hayai_environment": attrs.get("hayai_environment", ""),
+                  "hayai_scopes": " ".join(sorted(
+                      op for op in ("detect", "validate", "parse", "convert")
+                      if f"hayai-api-{op}" in groups
+                  )),
+              }
+      - model: authentik_providers_oauth2.scopemapping
+        state: present
+        id: mapping-machine-validate
+        identifiers: {name: "Hayai staging machine hayai:validate"}
+        attrs:
+          scope_name: "hayai:validate"
+          description: "Group-derived hayai_scopes + tenant/company/environment + staging API aud (machine)"
+          expression: |
+              attrs = request.user.attributes or {}
+              groups = sorted(g.name for g in request.user.ak_groups.all())
+              return {
+                  "aud": "https://app-staging.devtom.ch/api",
+                  "groups": groups,
+                  "hayai_tenant_id": attrs.get("hayai_tenant_id", ""),
+                  "hayai_company_id": attrs.get("hayai_company_id", ""),
+                  "hayai_environment": attrs.get("hayai_environment", ""),
+                  "hayai_scopes": " ".join(sorted(
+                      op for op in ("detect", "validate", "parse", "convert")
+                      if f"hayai-api-{op}" in groups
+                  )),
+              }
+      - model: authentik_providers_oauth2.scopemapping
+        state: present
+        id: mapping-machine-parse
+        identifiers: {name: "Hayai staging machine hayai:parse"}
+        attrs:
+          scope_name: "hayai:parse"
+          description: "Group-derived hayai_scopes + tenant/company/environment + staging API aud (machine)"
+          expression: |
+              attrs = request.user.attributes or {}
+              groups = sorted(g.name for g in request.user.ak_groups.all())
+              return {
+                  "aud": "https://app-staging.devtom.ch/api",
+                  "groups": groups,
+                  "hayai_tenant_id": attrs.get("hayai_tenant_id", ""),
+                  "hayai_company_id": attrs.get("hayai_company_id", ""),
+                  "hayai_environment": attrs.get("hayai_environment", ""),
+                  "hayai_scopes": " ".join(sorted(
+                      op for op in ("detect", "validate", "parse", "convert")
+                      if f"hayai-api-{op}" in groups
+                  )),
+              }
+      - model: authentik_providers_oauth2.scopemapping
+        state: present
+        id: mapping-machine-convert
+        identifiers: {name: "Hayai staging machine hayai:convert"}
+        attrs:
+          scope_name: "hayai:convert"
+          description: "Group-derived hayai_scopes + tenant/company/environment + staging API aud (machine)"
+          expression: |
+              attrs = request.user.attributes or {}
+              groups = sorted(g.name for g in request.user.ak_groups.all())
+              return {
+                  "aud": "https://app-staging.devtom.ch/api",
+                  "groups": groups,
+                  "hayai_tenant_id": attrs.get("hayai_tenant_id", ""),
+                  "hayai_company_id": attrs.get("hayai_company_id", ""),
+                  "hayai_environment": attrs.get("hayai_environment", ""),
+                  "hayai_scopes": " ".join(sorted(
+                      op for op in ("detect", "validate", "parse", "convert")
+                      if f"hayai-api-{op}" in groups
+                  )),
+              }
+      - model: authentik_providers_oauth2.scopemapping
+        state: present
+        id: mapping-metering-operator
+        identifiers: {name: "Hayai staging metering operator"}
+        attrs:
+          scope_name: "hayai-metering-operator"
+          description: "Operator groups array + scalar comma-joined claim for the gateway"
+          expression: |
+              groups = sorted(g.name for g in request.user.ak_groups.all())
+              return {
+                  "groups": groups,
+                  "hayai_operator_groups": ",".join(groups),
+              }
+      - model: authentik_providers_oauth2.scopemapping
+        state: present
+        id: mapping-portal
+        identifiers: {name: "Hayai staging portal"}
+        attrs:
+          scope_name: "hayai-portal"
+          description: "Customer groups + tenant/company/environment scalar claims for the gateway"
+          expression: |
+              def _csv(value):
+                  if isinstance(value, (list, tuple)):
+                      items = [str(v).strip() for v in value]
+                  else:
+                      items = [v.strip() for v in str(value or "").split(",")]
+                  return ",".join(sorted({v for v in items if v}))
+
+              attrs = request.user.attributes or {}
+              groups = sorted(g.name for g in request.user.ak_groups.all())
+              tenant_ids = _csv(attrs.get("hayai_tenant_ids", "")) or attrs.get("hayai_tenant_id", "")
+              return {
+                  "groups": groups,
+                  "hayai_customer_groups": ",".join(groups),
+                  "hayai_tenant_id": attrs.get("hayai_tenant_id", ""),
+                  "hayai_tenant_ids": tenant_ids,
+                  "hayai_company_id": attrs.get("hayai_company_id", ""),
+                  "hayai_environment": _csv(attrs.get("hayai_environment", "")),
+              }
+      - model: authentik_policies_expression.expressionpolicy
+        state: present
+        id: policy-hayai-scope-authorization
+        identifiers: {name: hayai-scope-authorization}
+        attrs:
+          execution_logging: false
+          expression: |
+            requested = set(request.context.get("oauth_scopes") or [])
+            groups = {g.name for g in request.user.ak_groups.all()}
+            for scope in requested:
+                if scope.startswith("hayai:"):
+                    op = scope.split(":", 1)[1]
+                    if op not in ("detect", "validate", "parse", "convert"):
+                        return False
+                    if f"hayai-api-{op}" not in groups:
+                        return False
+            return True
+      - model: authentik_policies_expression.expressionpolicy
+        state: present
+        id: policy-hayai-portal-access
+        identifiers: {name: hayai-portal-access}
+        attrs:
+          execution_logging: false
+          expression: |
+            groups = {g.name for g in request.user.ak_groups.all()}
+            return bool(groups & {"hayai-customer-admins", "hayai-customer-viewers"})
+      - model: authentik_flows.flow
+        state: present
+        id: flow-hayai-staging-authentication
+        identifiers: {slug: hayai-staging-authentication-flow}
+        attrs:
+          designation: authentication
+          name: "Welcome to Hayai staging!"
+          title: "Welcome to Hayai staging!"
+          authentication: none
+      - model: authentik_stages_identification.identificationstage
+        state: present
+        id: stage-staging-identification
+        identifiers: {name: hayai-staging-identification}
+        attrs:
+          user_fields: [username, email]
+          recovery_flow: !KeyOf flow-hayai-staging-recovery
+          case_insensitive_matching: true
+          show_matched_user: false
+          pretend_user_exists: true
+      - model: authentik_stages_password.passwordstage
+        state: present
+        id: stage-staging-password
+        identifiers: {name: hayai-staging-password}
+        attrs:
+          backends: [authentik.core.auth.InbuiltBackend]
+          failed_attempts_before_cancel: 5
+          allow_show_password: true
+      - model: authentik_stages_user_login.userloginstage
+        state: present
+        id: stage-staging-login
+        identifiers: {name: hayai-staging-login}
+        attrs:
+          session_duration: hours=8
+      - model: authentik_flows.flow
+        state: present
+        id: flow-hayai-staging-recovery
+        identifiers: {slug: hayai-staging-recovery-flow}
+        attrs:
+          designation: recovery
+          name: "Hayai staging password recovery"
+          title: "Reset your Hayai staging password"
+          authentication: none
+      - model: authentik_stages_identification.identificationstage
+        state: present
+        id: stage-staging-recovery-identification
+        identifiers: {name: hayai-staging-recovery-identification}
+        attrs:
+          user_fields: [email, username]
+          case_insensitive_matching: true
+          show_matched_user: false
+          pretend_user_exists: false
+      - model: authentik_stages_email.emailstage
+        state: present
+        id: stage-hayai-recovery-email
+        identifiers: {name: hayai-recovery-email}
+        attrs:
+          use_global_settings: false
+          host: mailpit.hayai-staging.svc.cluster.local
+          port: 1025
+          use_tls: false
+          use_ssl: false
+          timeout: 10
+          from_address: hayai-staging@auth-staging.devtom.ch
+          subject: "Reset your Hayai staging password"
+          template: email/password_reset.html
+          token_expiry: hours=48
+          activate_user_on_success: false
+        permissions:
+          - {permission: view_emailstage, role: !KeyOf role-hayai-metering-portal-users}
+      - model: authentik_stages_prompt.prompt
+        state: present
+        id: prompt-staging-password
+        identifiers: {name: hayai-staging-password, field_key: password}
+        attrs:
+          label: "New password"
+          type: password
+          required: true
+          order: 10
+      - model: authentik_stages_prompt.prompt
+        state: present
+        id: prompt-staging-password-repeat
+        identifiers: {name: hayai-staging-password-repeat, field_key: password_repeat}
+        attrs:
+          label: "Repeat new password"
+          type: password
+          required: true
+          order: 20
+      - model: authentik_stages_prompt.promptstage
+        state: present
+        id: stage-staging-recovery-prompt
+        identifiers: {name: hayai-staging-recovery-prompt}
+        attrs:
+          fields: [!KeyOf prompt-staging-password, !KeyOf prompt-staging-password-repeat]
+      - model: authentik_stages_user_write.userwritestage
+        state: present
+        id: stage-staging-recovery-write
+        identifiers: {name: hayai-staging-recovery-write}
+        attrs:
+          user_creation_mode: never_create
+          user_type: internal
+      - model: authentik_flows.flowstagebinding
+        state: present
+        identifiers:
+          order: 10
+          stage: !KeyOf stage-staging-identification
+          target: !KeyOf flow-hayai-staging-authentication
+        attrs:
+          re_evaluate_policies: true
+          invalid_response_action: retry
+      - model: authentik_flows.flowstagebinding
+        state: present
+        identifiers:
+          order: 20
+          stage: !KeyOf stage-staging-password
+          target: !KeyOf flow-hayai-staging-authentication
+        attrs:
+          re_evaluate_policies: true
+          invalid_response_action: retry
+      - model: authentik_flows.flowstagebinding
+        state: present
+        identifiers:
+          order: 100
+          stage: !KeyOf stage-staging-login
+          target: !KeyOf flow-hayai-staging-authentication
+        attrs:
+          re_evaluate_policies: true
+          invalid_response_action: retry
+      - model: authentik_flows.flowstagebinding
+        state: present
+        identifiers:
+          order: 10
+          stage: !KeyOf stage-staging-recovery-identification
+          target: !KeyOf flow-hayai-staging-recovery
+        attrs:
+          re_evaluate_policies: true
+          invalid_response_action: retry
+      - model: authentik_flows.flowstagebinding
+        state: present
+        identifiers:
+          order: 20
+          stage: !KeyOf stage-hayai-recovery-email
+          target: !KeyOf flow-hayai-staging-recovery
+        attrs:
+          re_evaluate_policies: true
+          invalid_response_action: retry
+      - model: authentik_flows.flowstagebinding
+        state: present
+        identifiers:
+          order: 30
+          stage: !KeyOf stage-staging-recovery-prompt
+          target: !KeyOf flow-hayai-staging-recovery
+        attrs:
+          re_evaluate_policies: true
+          invalid_response_action: retry
+      - model: authentik_flows.flowstagebinding
+        state: present
+        identifiers:
+          order: 40
+          stage: !KeyOf stage-staging-recovery-write
+          target: !KeyOf flow-hayai-staging-recovery
+        attrs:
+          re_evaluate_policies: true
+          invalid_response_action: retry
+      - model: authentik_providers_oauth2.oauth2provider
+        state: present
+        id: provider-hayai
+        identifiers: {name: hayai}
+        attrs:
+          client_type: confidential
+          client_id: hayai-staging
+          client_secret: !Env HAYAI_STAGING_BROWSER_CLIENT_SECRET
+          grant_types: [authorization_code, refresh_token]
+          authentication_flow: !KeyOf flow-hayai-staging-authentication
+          authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+          invalidation_flow: !Find [authentik_flows.flow, [slug, default-invalidation-flow]]
+          include_claims_in_id_token: true
+          signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
+          sub_mode: hashed_user_id
+          issuer_mode: per_provider
+          access_token_validity: minutes=15
+          refresh_token_validity: days=30
+          redirect_uris:
+            - {matching_mode: strict, url: "https://app-staging.devtom.ch/oauth2/callback", redirect_uri_type: authorization}
+            - {matching_mode: strict, url: "https://app-staging.devtom.ch/", redirect_uri_type: logout}
+            - {matching_mode: strict, url: "https://app-staging.devtom.ch/oauth2/logout", redirect_uri_type: logout}
+          property_mappings:
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, "goauthentik.io/providers/oauth2/scope-openid"]]
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, "goauthentik.io/providers/oauth2/scope-email"]]
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, "goauthentik.io/providers/oauth2/scope-profile"]]
+            - !KeyOf mapping-browser-detect
+            - !KeyOf mapping-browser-validate
+            - !KeyOf mapping-browser-parse
+            - !KeyOf mapping-browser-convert
+      - model: authentik_core.application
+        state: present
+        id: app-hayai
+        identifiers: {slug: hayai}
+        attrs:
+          name: "Hayai staging"
+          provider: !KeyOf provider-hayai
+          meta_launch_url: "https://app-staging.devtom.ch/"
+          meta_description: "Synthetic Hayai staging (internal only)"
+          policy_engine_mode: all
+      - model: authentik_providers_oauth2.oauth2provider
+        state: present
+        id: provider-hayai-api
+        identifiers: {name: hayai-api}
+        attrs:
+          client_type: confidential
+          client_id: hayai-staging-api
+          client_secret: !Env HAYAI_STAGING_API_CLIENT_SECRET
+          grant_types: [client_credentials]
+          authentication_flow: !KeyOf flow-hayai-staging-authentication
+          authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+          invalidation_flow: !Find [authentik_flows.flow, [slug, default-invalidation-flow]]
+          include_claims_in_id_token: true
+          signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
+          sub_mode: hashed_user_id
+          issuer_mode: per_provider
+          access_token_validity: minutes=15
+          refresh_token_validity: days=30
+          redirect_uris: []
+          property_mappings:
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, "goauthentik.io/providers/oauth2/scope-openid"]]
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, "goauthentik.io/providers/oauth2/scope-email"]]
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, "goauthentik.io/providers/oauth2/scope-profile"]]
+            - !KeyOf mapping-machine-detect
+            - !KeyOf mapping-machine-validate
+            - !KeyOf mapping-machine-parse
+            - !KeyOf mapping-machine-convert
+      - model: authentik_core.application
+        state: present
+        id: app-hayai-api
+        identifiers: {slug: hayai-api}
+        attrs:
+          name: "Hayai staging API"
+          provider: !KeyOf provider-hayai-api
+          meta_launch_url: "https://app-staging.devtom.ch/"
+          meta_description: "Synthetic Hayai staging (internal only)"
+          policy_engine_mode: all
+      - model: authentik_providers_oauth2.oauth2provider
+        state: present
+        id: provider-hayai-metering-operator
+        identifiers: {name: hayai-metering-operator}
+        attrs:
+          client_type: confidential
+          client_id: hayai-staging-metering-operator
+          client_secret: !Env HAYAI_STAGING_OPERATOR_CLIENT_SECRET
+          grant_types: [authorization_code, refresh_token]
+          authentication_flow: !KeyOf flow-hayai-staging-authentication
+          authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+          invalidation_flow: !Find [authentik_flows.flow, [slug, default-invalidation-flow]]
+          include_claims_in_id_token: true
+          signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
+          sub_mode: hashed_user_id
+          issuer_mode: per_provider
+          access_token_validity: minutes=15
+          refresh_token_validity: days=30
+          redirect_uris:
+            - {matching_mode: strict, url: "https://admin-staging.devtom.ch/oauth2/callback", redirect_uri_type: authorization}
+            - {matching_mode: strict, url: "https://admin-staging.devtom.ch/", redirect_uri_type: logout}
+            - {matching_mode: strict, url: "https://admin-staging.devtom.ch/oauth2/logout", redirect_uri_type: logout}
+          property_mappings:
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, "goauthentik.io/providers/oauth2/scope-openid"]]
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, "goauthentik.io/providers/oauth2/scope-email"]]
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, "goauthentik.io/providers/oauth2/scope-profile"]]
+            - !KeyOf mapping-metering-operator
+      - model: authentik_core.application
+        state: present
+        id: app-hayai-metering-operator
+        identifiers: {slug: hayai-metering-operator}
+        attrs:
+          name: "Hayai staging operator"
+          provider: !KeyOf provider-hayai-metering-operator
+          meta_launch_url: "https://admin-staging.devtom.ch/"
+          meta_description: "Synthetic Hayai staging (internal only)"
+          policy_engine_mode: all
+      - model: authentik_providers_oauth2.oauth2provider
+        state: present
+        id: provider-hayai-portal
+        identifiers: {name: hayai-portal}
+        attrs:
+          client_type: confidential
+          client_id: hayai-staging-portal
+          client_secret: !Env HAYAI_STAGING_PORTAL_CLIENT_SECRET
+          grant_types: [authorization_code, refresh_token]
+          authentication_flow: !KeyOf flow-hayai-staging-authentication
+          authorization_flow: !Find [authentik_flows.flow, [slug, default-provider-authorization-implicit-consent]]
+          invalidation_flow: !Find [authentik_flows.flow, [slug, default-invalidation-flow]]
+          include_claims_in_id_token: true
+          signing_key: !Find [authentik_crypto.certificatekeypair, [name, authentik Self-signed Certificate]]
+          sub_mode: hashed_user_id
+          issuer_mode: per_provider
+          access_token_validity: minutes=15
+          refresh_token_validity: days=30
+          redirect_uris:
+            - {matching_mode: strict, url: "https://portal-staging.devtom.ch/oauth2/callback", redirect_uri_type: authorization}
+            - {matching_mode: strict, url: "https://portal-staging.devtom.ch/", redirect_uri_type: logout}
+            - {matching_mode: strict, url: "https://portal-staging.devtom.ch/oauth2/logout", redirect_uri_type: logout}
+          property_mappings:
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, "goauthentik.io/providers/oauth2/scope-openid"]]
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, "goauthentik.io/providers/oauth2/scope-email"]]
+            - !Find [authentik_providers_oauth2.scopemapping, [managed, "goauthentik.io/providers/oauth2/scope-profile"]]
+            - !KeyOf mapping-portal
+      - model: authentik_core.application
+        state: present
+        id: app-hayai-portal
+        identifiers: {slug: hayai-portal}
+        attrs:
+          name: "Hayai staging portal"
+          provider: !KeyOf provider-hayai-portal
+          meta_launch_url: "https://portal-staging.devtom.ch/"
+          meta_description: "Synthetic Hayai staging (internal only)"
+          policy_engine_mode: all
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          order: 0
+          target: !KeyOf app-hayai
+        attrs:
+          group: !KeyOf group-hayai-users
+          enabled: true
+          failure_result: false
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          order: 10
+          target: !KeyOf app-hayai
+        attrs:
+          policy: !KeyOf policy-hayai-scope-authorization
+          enabled: true
+          failure_result: false
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          order: 0
+          target: !KeyOf app-hayai-api
+        attrs:
+          group: !KeyOf group-hayai-users
+          enabled: true
+          failure_result: false
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          order: 10
+          target: !KeyOf app-hayai-api
+        attrs:
+          policy: !KeyOf policy-hayai-scope-authorization
+          enabled: true
+          failure_result: false
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          order: 0
+          target: !KeyOf app-hayai-metering-operator
+        attrs:
+          group: !KeyOf group-hayai-metering-admins
+          enabled: true
+          failure_result: false
+      - model: authentik_policies.policybinding
+        state: present
+        identifiers:
+          order: 0
+          target: !KeyOf app-hayai-portal
+        attrs:
+          policy: !KeyOf policy-hayai-portal-access
+          enabled: true
+          failure_result: false
+      - model: authentik_core.user
+        state: present
+        id: user-staging-operator
+        identifiers: {username: staging-operator}
+        attrs:
+          name: "Hayai staging operator"
+          email: staging-operator@staging.devtom.ch
+          type: internal
+          is_active: true
+          password: !Env HAYAI_STAGING_OPERATOR_PASSWORD
+          groups:
+            - !KeyOf group-hayai-users
+            - !KeyOf group-hayai-api-detect
+            - !KeyOf group-hayai-api-validate
+            - !KeyOf group-hayai-api-parse
+            - !KeyOf group-hayai-api-convert
+            - !KeyOf group-hayai-metering-admins
+          attributes:
+            hayai_tenant_id: staging-operator-test
+            hayai_company_id: staging-operator
+            hayai_environment: test
+      - model: authentik_core.user
+        state: present
+        id: user-staging-customer-admin
+        identifiers: {username: staging-customer-admin}
+        attrs:
+          name: "Hayai staging customer admin"
+          email: staging-customer-admin@staging.devtom.ch
+          type: internal
+          is_active: true
+          password: !Env HAYAI_STAGING_CUSTOMER_ADMIN_PASSWORD
+          groups:
+            - !KeyOf group-hayai-customer-admins
+          attributes:
+            hayai_tenant_id: staging-customer-test
+            hayai_tenant_ids: [staging-customer-test]
+            hayai_company_id: staging-customer
+            hayai_environment: [test]
+      - model: authentik_core.user
+        state: present
+        id: user-staging-customer-viewer
+        identifiers: {username: staging-customer-viewer}
+        attrs:
+          name: "Hayai staging customer viewer"
+          email: staging-customer-viewer@staging.devtom.ch
+          type: internal
+          is_active: true
+          password: !Env HAYAI_STAGING_CUSTOMER_VIEWER_PASSWORD
+          groups:
+            - !KeyOf group-hayai-customer-viewers
+          attributes:
+            hayai_tenant_id: staging-customer-test
+            hayai_tenant_ids: [staging-customer-test]
+            hayai_company_id: staging-customer
+            hayai_environment: [test]
+      - model: authentik_core.user
+        state: present
+        id: user-hayai-metering
+        identifiers: {username: hayai-metering}
+        attrs:
+          name: "Hayai staging metering provisioner"
+          email: hayai-metering@staging.devtom.ch
+          type: service_account
+          path: service-accounts
+          is_active: true
+          groups: []
+          roles: [!KeyOf role-hayai-metering-apikeys, !KeyOf role-hayai-metering-portal-users]
+          attributes: {}
+      - model: authentik_core.token
+        state: present
+        identifiers: {identifier: hayai-metering-api}
+        attrs:
+          user: !KeyOf user-hayai-metering
+          intent: api
+          expiring: false
+          description: "Hayai staging metering provisioning (value from 1Password via ExternalSecret)"
+          key: !Env HAYAI_STAGING_METERING_API_TOKEN
+      - model: authentik_brands.brand
+        state: present
+        identifiers: {domain: auth-staging.devtom.ch}
+        attrs:
+          flow_authentication: !KeyOf flow-hayai-staging-authentication
+          flow_recovery: !KeyOf flow-hayai-staging-recovery
+          flow_invalidation: !Find [authentik_flows.flow, [slug, default-invalidation-flow]]

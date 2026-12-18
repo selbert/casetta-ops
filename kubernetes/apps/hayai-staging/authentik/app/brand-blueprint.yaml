@@ -34,10 +34,10 @@
 # blueprint pass; see the troubleshooting section in
 # ../../docs/staging-authentik.md.
 #
-# The hayai#357 provider/flow blueprints are still NOT mounted in
-# staging; this file is only the Hayai brand. No MFA stage is added
-# here: staging has no MFA by Thomas's decision (2026-12-18), and
-# the pinned stock authentication flow is used as-is.
+# The Hayai identity blueprint (hayai-blueprint.yaml, hayai#510)
+# pins this brand's authentication/recovery flows to the staging
+# password-only flows. No MFA stage exists in staging by Thomas's
+# decision (2026-12-18).
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -86,5 +86,9 @@ data:
               --ak-global--BackgroundColor--100: #0b1220;
               --ak-global--Color--100: #e8eef8;
             }
-          flow_authentication: !Find [authentik_flows.flow, [slug, default-authentication-flow]]
+          # flow_authentication / flow_recovery are pinned by the
+          # Hayai staging blueprint (hayai-blueprint.yaml) to the
+          # password-only staging flows (no MFA in staging ever);
+          # this brand blueprint deliberately does not set them, so
+          # the two blueprints never fight over the brand.
           flow_invalidation: !Find [authentik_flows.flow, [slug, default-invalidation-flow]]

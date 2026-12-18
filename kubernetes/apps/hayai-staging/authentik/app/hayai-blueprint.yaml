@@ -85,6 +85,13 @@ data:
         attrs:
           permissions:
             - authentik_core.reset_user_password
+            # Global (not only object-scoped on the stage below):
+            # the seed Job discovers the recovery stage UUID via
+            # GET /api/v3/stages/email/?name=hayai-recovery-email,
+            # and Authentik list endpoints require the global view
+            # permission; object permission alone returns HTTP 403.
+            # Staging-only, read-only.
+            - authentik_stages_email.view_emailstage
       - model: authentik_core.group
         state: present
         id: group-hayai-users

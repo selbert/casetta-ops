@@ -278,7 +278,7 @@ spec:
           value: /api/v1/documents/formats
       principal:
         jwt:
-          provider: hayai-api
+          provider: hayai-staging-api
           scopes:
           - hayai:detect
     - name: allow-formats-validate
@@ -291,7 +291,7 @@ spec:
           value: /api/v1/documents/formats
       principal:
         jwt:
-          provider: hayai-api
+          provider: hayai-staging-api
           scopes:
           - hayai:validate
     - name: allow-formats-parse
@@ -304,7 +304,7 @@ spec:
           value: /api/v1/documents/formats
       principal:
         jwt:
-          provider: hayai-api
+          provider: hayai-staging-api
           scopes:
           - hayai:parse
     - name: allow-formats-convert
@@ -317,7 +317,7 @@ spec:
           value: /api/v1/documents/formats
       principal:
         jwt:
-          provider: hayai-api
+          provider: hayai-staging-api
           scopes:
           - hayai:convert
     - name: allow-detect
@@ -330,7 +330,7 @@ spec:
           value: /api/v1/documents/detect
       principal:
         jwt:
-          provider: hayai-api
+          provider: hayai-staging-api
           scopes:
           - hayai:detect
     - name: allow-validate
@@ -343,7 +343,7 @@ spec:
           value: /api/v1/documents/validate
       principal:
         jwt:
-          provider: hayai-api
+          provider: hayai-staging-api
           scopes:
           - hayai:validate
     - name: allow-preflight
@@ -356,7 +356,7 @@ spec:
           value: ^/api/v1/documents/preflight([?].*)?$
       principal:
         jwt:
-          provider: hayai-api
+          provider: hayai-staging-api
           scopes:
           - hayai:validate
     - name: allow-parse
@@ -369,7 +369,7 @@ spec:
           value: ^/api/v1/documents/parse(/[^?]*)?([?].*)?$
       principal:
         jwt:
-          provider: hayai-api
+          provider: hayai-staging-api
           scopes:
           - hayai:parse
     - name: allow-convert-batch
@@ -382,7 +382,7 @@ spec:
           value: ^/api/v1/documents/convert/batch([?].*)?$
       principal:
         jwt:
-          provider: hayai-api
+          provider: hayai-staging-api
           scopes:
           - hayai:convert
     - name: allow-convert
@@ -395,7 +395,7 @@ spec:
           value: ^/api/v1/documents/convert(/[^?]*)?([?].*)?$
       principal:
         jwt:
-          provider: hayai-api
+          provider: hayai-staging-api
           scopes:
           - hayai:convert
     - name: allow-agent-instructions-detect
@@ -408,7 +408,7 @@ spec:
           value: ^/api/v1/agent/instructions([?].*)?$
       principal:
         jwt:
-          provider: hayai-api
+          provider: hayai-staging-api
           scopes:
           - hayai:detect
     - name: allow-agent-instructions-validate
@@ -421,7 +421,7 @@ spec:
           value: ^/api/v1/agent/instructions([?].*)?$
       principal:
         jwt:
-          provider: hayai-api
+          provider: hayai-staging-api
           scopes:
           - hayai:validate
     - name: allow-agent-instructions-parse
@@ -434,7 +434,7 @@ spec:
           value: ^/api/v1/agent/instructions([?].*)?$
       principal:
         jwt:
-          provider: hayai-api
+          provider: hayai-staging-api
           scopes:
           - hayai:parse
     - name: allow-agent-instructions-convert
@@ -447,7 +447,7 @@ spec:
           value: ^/api/v1/agent/instructions([?].*)?$
       principal:
         jwt:
-          provider: hayai-api
+          provider: hayai-staging-api
           scopes:
           - hayai:convert
     - name: allow-agent-mcp-detect
@@ -460,7 +460,7 @@ spec:
           value: ^/api/v1/agent/mcp([?].*)?$
       principal:
         jwt:
-          provider: hayai-api
+          provider: hayai-staging-api
           scopes:
           - hayai:detect
     - name: allow-agent-mcp-validate
@@ -473,7 +473,7 @@ spec:
           value: ^/api/v1/agent/mcp([?].*)?$
       principal:
         jwt:
-          provider: hayai-api
+          provider: hayai-staging-api
           scopes:
           - hayai:validate
     - name: allow-agent-mcp-parse
@@ -486,7 +486,7 @@ spec:
           value: ^/api/v1/agent/mcp([?].*)?$
       principal:
         jwt:
-          provider: hayai-api
+          provider: hayai-staging-api
           scopes:
           - hayai:parse
     - name: allow-agent-mcp-convert
@@ -499,6 +499,6 @@ spec:
           value: ^/api/v1/agent/mcp([?].*)?$
       principal:
         jwt:
-          provider: hayai-api
+          provider: hayai-staging-api
           scopes:
           - hayai:convert

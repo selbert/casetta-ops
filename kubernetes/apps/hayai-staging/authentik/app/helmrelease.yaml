@@ -61,7 +61,7 @@ spec:
         - {name: authentik-staging-branding-assets, mountPath: /data/media/public/branding, readOnly: true}
       resources:
         requests: {cpu: 100m, memory: 384Mi}
-        limits: {cpu: 500m, memory: 768Mi}
+        limits: {cpu: 375m, memory: 672Mi}
     worker:
       replicas: 1
       deploymentAnnotations:
@@ -84,7 +84,7 @@ spec:
         - {name: authentik-staging-branding-assets, mountPath: /data/media/public/branding, readOnly: true}
       resources:
         requests: {cpu: 100m, memory: 384Mi}
-        limits: {cpu: 500m, memory: 768Mi}
+        limits: {cpu: 375m, memory: 672Mi}
     postgresql:
       enabled: true
       auth:
@@ -96,9 +96,15 @@ spec:
         persistence:
           enabled: true
           existingClaim: authentik-staging
+        # PostgreSQL gets a realistic staging budget (2026-12-18:
+        # at 250m/320Mi the pod produced no logs and Authentik got
+        # No route to host on the ClusterIP, i.e. no endpoints).
+        # Offset exactly by trimming server+worker limits above
+        # (500m/768Mi -> 375m/672Mi each), so the Authentik total
+        # and the 4 CPU / 4GiB staging ceiling are unchanged.
         resources:
-          requests: {cpu: 50m, memory: 192Mi}
-          limits: {cpu: 250m, memory: 320Mi}
+          requests: {cpu: 100m, memory: 256Mi}
+          limits: {cpu: 500m, memory: 512Mi}
     # No redis values: the authentik 2026.11 chart has no Redis
     # subchart or redis values at all, so the previous redis block
     # was silently ignored and no Redis pod exists in staging.

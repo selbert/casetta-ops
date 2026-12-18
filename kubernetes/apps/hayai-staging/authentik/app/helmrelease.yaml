@@ -11,6 +11,15 @@ spec:
   # cluster (2026-12-18: install still Unknown at the 5m mark, login
   # page 404ing on /flows/-/default/authentication/ meanwhile).
   timeout: 15m
+  # A failed upgrade (2026-12-18: server deployment stalled while
+  # the PostgreSQL pod was quota-blocked, rollback stalled the
+  # same way) must retry on its own instead of waiting for the
+  # next spec change; staging is disposable and has no manual
+  # recovery step by design.
+  upgrade:
+    remediation:
+      retries: 3
+      remediateLastFailure: true
   chart:
     spec:
       chart: authentik
@@ -31,6 +40,16 @@ spec:
     # contract with staging hostnames/secrets instead.
     blueprints:
       configMaps: [authentik-staging-branding-blueprint, authentik-staging-hayai-blueprint]
+    # Single-replica staging inside a hard 4 CPU / 4GiB namespace
+    # quota: the default RollingUpdate surge (one extra server and
+    # worker pod, 672Mi limit each) cannot be admitted when seed/
+    # smoke jobs are running, which stalls the upgrade and can
+    # leave the PostgreSQL StatefulSet pod uncreated (no logs, no
+    # endpoints, No route to host). Recreate trades a brief staging
+    # outage for upgrades that always fit the quota.
+    global:
+      deploymentStrategy:
+        type: Recreate
     authentik:
       secret_key: file:///authentik-staging-secret/secret-key
       error_reporting: {enabled: false}

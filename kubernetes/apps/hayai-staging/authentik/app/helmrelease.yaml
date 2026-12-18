@@ -4,16 +4,17 @@ kind: HelmRelease
 metadata:
   name: authentik-staging
   annotations:
-    # One-off forced retry (2026-12-18): the upgrade/rollback
-    # stalled while the PostgreSQL pod was quota-blocked; the
-    # database is back (namespace ceiling now 6 CPU / 6GiB), so
-    # force helm-controller to reconcile, perform a one-off Helm
-    # upgrade even though chart/values are unchanged, and reset
-    # the remediation retry counter. All three annotations carry
-    # the same token; bump the token to trigger this again.
-    reconcile.fluxcd.io/requestedAt: "2026-12-18T19:55:35Z"
-    reconcile.fluxcd.io/forceAt: "2026-12-18T19:55:35Z"
-    reconcile.fluxcd.io/resetAt: "2026-12-18T19:55:35Z"
+    # One-off forced retry (2026-12-18): first the upgrade/rollback
+    # stalled while the PostgreSQL pod was quota-blocked, then the
+    # Recreate strategy failed server-side apply against the live
+    # Deployments' defaulted rollingUpdate block (see the strategy
+    # comment below). Force helm-controller to reconcile, perform a
+    # one-off Helm upgrade with the fixed values, and reset the
+    # remediation retry counter. All three annotations carry the
+    # same token; bump the token to trigger this again.
+    reconcile.fluxcd.io/requestedAt: "2026-12-18T20:17:00Z"
+    reconcile.fluxcd.io/forceAt: "2026-12-18T20:17:00Z"
+    reconcile.fluxcd.io/resetAt: "2026-12-18T20:17:00Z"
 spec:
   interval: 1h
   # First install / post-reset bootstrap runs migrations and the
@@ -51,14 +52,25 @@ spec:
     # contract with staging hostnames/secrets instead.
     blueprints:
       configMaps: [authentik-staging-branding-blueprint, authentik-staging-hayai-blueprint]
-    # Single-replica disposable staging: Recreate trades a brief
-    # staging outage for upgrades that never depend on surge
+    # Single-replica disposable staging: no-surge upgrades trade a
+    # brief staging outage for upgrades that never depend on surge
     # headroom in the namespace quota (2026-12-18: RollingUpdate
     # surge stalled upgrades/rollbacks inside the old 4 CPU / 4GiB
-    # ceiling; the ceiling is now 6 CPU / 6GiB, Recreate stays).
+    # ceiling; the ceiling is now 6 CPU / 6GiB, no-surge stays).
+    # Do NOT switch this to type: Recreate: the live Deployments
+    # carry the apiserver-defaulted spec.strategy.rollingUpdate
+    # block, which server-side apply does not prune (it is not
+    # owned by the Helm manager), so Recreate + the surviving
+    # rollingUpdate fails validation ("may not be specified when
+    # strategy type is 'Recreate'") and the upgrade stalls.
+    # RollingUpdate with maxSurge: 0 gives the same no-extra-pod
+    # behaviour for one replica and applies cleanly.
     global:
       deploymentStrategy:
-        type: Recreate
+        type: RollingUpdate
+        rollingUpdate:
+          maxSurge: 0
+          maxUnavailable: 1
     authentik:
       secret_key: file:///authentik-staging-secret/secret-key
       error_reporting: {enabled: false}

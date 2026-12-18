@@ -51,13 +51,12 @@ destination; captured mail is synthetic and disposable.
 
 Deterministic public identifiers (no hand-copying):
 
-- Providers (slug = client ID): `hayai-staging` (browser, redirect
-  `https://app-staging.devtom.ch/oauth2/callback`, no audience
-  override), `hayai-staging-api` (machine, audience
-  `https://app-staging.devtom.ch/api`), `hayai-staging-metering-operator`
-  (redirect `https://admin-staging.devtom.ch/oauth2/callback`),
-  `hayai-staging-portal` (redirect
-  `https://portal-staging.devtom.ch/oauth2/callback`). Issuers are
+- Providers (merged blueprint #1169): slugs `hayai`, `hayai-api`,
+  `hayai-metering-operator`, `hayai-portal` on the staging host, with
+  deterministic client IDs `hayai-staging`, `hayai-staging-api`,
+  `hayai-staging-metering-operator`, `hayai-staging-portal`. Browser
+  has no audience override; machine audience is
+  `https://app-staging.devtom.ch/api`. Issuers are
   `https://auth-staging.devtom.ch/application/o/<slug>/`, RS256,
   include-claims-in-id_token ON, invalidation flow
   `default-invalidation-flow`, password-only authentication flow with
@@ -72,10 +71,13 @@ Deterministic public identifiers (no hand-copying):
   `METERING_AUTHENTIK_API_TOKEN` field of 1Password item
   `hayai-staging-metering`; `METERING_AUTHENTIK_OAUTH_CLIENT_ID` must
   equal `hayai-staging-api`.
-- Recovery email stage with deterministic pk
-  `51000000-0000-4000-8000-000000000001` (referenced by metering env),
-  SMTP to `mailpit.hayai-staging.svc.cluster.local:1025`, staging
-  sender, links on `auth-staging.devtom.ch`.
+- Recovery email stage `hayai-recovery-email`, SMTP to
+  `mailpit.hayai-staging.svc.cluster.local:1025`, staging sender,
+  links on `auth-staging.devtom.ch`. Metering needs the stage UUID:
+  the seed Job discovers it via the Authentik API (blueprint grants
+  the metering role `view_emailstage`) and patches it into the
+  metering deployment env each run; pinning the pk in the blueprint
+  would retire that patch.
 - Synthetic human users (operator/customer admin/customer viewer)
   with passwords from 1Password item `hayai-staging-users`
   (`OPERATOR_PASSWORD`, `CUSTOMER_ADMIN_PASSWORD`,
@@ -85,9 +87,9 @@ Deterministic public identifiers (no hand-copying):
   `hayai-staging-portal-oidc` (field `CLIENT_SECRET` each), shared
   with the gateway ExternalSecrets by construction.
 
-Until the blueprint PR merges, gateway OIDC and API-key provisioning
-fail closed and the seed/smoke Jobs retry on schedule — that is the
-intended convergence, not a manual step.
+Blueprint merged in casetta #1169; gateway OIDC and API-key
+provisioning converge once it applies, and seed/smoke retry on
+schedule until then — no manual step.
 
 ## Seed (CronJob `hayai-staging-seed`, every 15m, idempotent)
 

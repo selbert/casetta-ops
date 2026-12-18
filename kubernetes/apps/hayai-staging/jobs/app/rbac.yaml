@@ -25,6 +25,11 @@ rules:
     resources: [configmaps]
     resourceNames: [hayai-staging-generated]
     verbs: [get, update, patch]
+  # Recovery email-stage UUID discovery patches metering env.
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [hayai-metering]
+    verbs: [get, patch]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: RoleBinding

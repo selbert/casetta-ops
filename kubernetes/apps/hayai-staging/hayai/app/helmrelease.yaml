@@ -72,7 +72,7 @@ spec:
               TZ: Europe/Zurich
               QUARKUS_SHUTDOWN_TIMEOUT: 50s
               APP_TENANCY_MODE: enforce
-              APP_TENANCY_TENANT_IDS: hayai-staging-operator-prod,staging-tenant-01-prod,staging-tenant-02-prod,staging-tenant-03-prod,staging-tenant-04-prod,staging-tenant-05-prod,staging-tenant-06-prod,staging-tenant-07-prod,staging-tenant-08-prod,staging-tenant-09-prod,staging-tenant-10-prod
+              APP_TENANCY_TENANT_IDS: hayai-staging-operator-prod,staging-operator-test,staging-customer-test,staging-tenant-01-prod,staging-tenant-02-prod,staging-tenant-03-prod,staging-tenant-04-prod,staging-tenant-05-prod,staging-tenant-06-prod,staging-tenant-07-prod,staging-tenant-08-prod,staging-tenant-09-prod,staging-tenant-10-prod
               APP_TENANCY_TENANT_HAYAI_STAGING_OPERATOR_PROD_ALLOW_ANY_CREDENTIAL: 'true'
               APP_TENANCY_TENANT_HAYAI_STAGING_OPERATOR_PROD_SCOPES: detect,validate,parse,convert
               APP_TENANCY_TENANT_HAYAI_STAGING_OPERATOR_PROD_ENVIRONMENT: prod
@@ -80,6 +80,14 @@ spec:
               APP_TENANCY_TENANT_HAYAI_STAGING_OPERATOR_PROD_REQUESTS_PER_MINUTE: '100000'
               APP_TENANCY_TENANT_HAYAI_STAGING_OPERATOR_PROD_MAX_CONCURRENT: '64'
               APP_TENANCY_TENANT_HAYAI_STAGING_OPERATOR_PROD_BYTES_PER_MINUTE: '1073741824'
+              APP_TENANCY_TENANT_STAGING_OPERATOR_TEST_ALLOW_ANY_CREDENTIAL: 'true'
+              APP_TENANCY_TENANT_STAGING_OPERATOR_TEST_SCOPES: detect,validate,parse,convert
+              APP_TENANCY_TENANT_STAGING_OPERATOR_TEST_ENVIRONMENT: test
+              APP_TENANCY_TENANT_STAGING_OPERATOR_TEST_COMPANY_ID: staging-operator
+              APP_TENANCY_TENANT_STAGING_CUSTOMER_TEST_ALLOW_ANY_CREDENTIAL: 'true'
+              APP_TENANCY_TENANT_STAGING_CUSTOMER_TEST_SCOPES: detect,validate,parse,convert
+              APP_TENANCY_TENANT_STAGING_CUSTOMER_TEST_ENVIRONMENT: test
+              APP_TENANCY_TENANT_STAGING_CUSTOMER_TEST_COMPANY_ID: staging-customer
               APP_TENANCY_TENANT_STAGING_TENANT_01_PROD_ALLOW_ANY_CREDENTIAL: 'true'
               APP_TENANCY_TENANT_STAGING_TENANT_01_PROD_SCOPES: detect,validate,parse,convert
               APP_TENANCY_TENANT_STAGING_TENANT_01_PROD_ENVIRONMENT: prod

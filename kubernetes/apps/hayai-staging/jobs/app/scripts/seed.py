@@ -202,10 +202,46 @@ def ensure_portal_users(t, state):
     log(f"portal users ready: {t['tenantId']}")
     return True
 
+EXTRA_CUSTOMERS = [
+    # Blueprint synthetic human users (#510) belong to these tenants.
+    {"tenantId": "staging-operator-test", "companyId": "staging-operator",
+     "displayName": "Hayai staging operator (test)", "environment": "test",
+     "contactEmail": "staging-operator@staging.devtom.ch"},
+    {"tenantId": "staging-customer-test", "companyId": "staging-customer",
+     "displayName": "Hayai staging customer (test)", "environment": "test",
+     "contactEmail": "staging-customer-admin@staging.devtom.ch"}]
+
+def ensure_recovery_stage():
+    """Metering needs the recovery email-stage UUID, which Authentik
+    generates. Discover it with the metering service-account token
+    (blueprint grants view_emailstage) and patch it into the metering
+    deployment env; the CronJob re-applies it if Helm reconciles it
+    away. Pinning the pk in the blueprint would retire this."""
+    token = os.environ.get("METERING_AUTHENTIK_API_TOKEN", "")
+    if not token:
+        log("recovery stage: no metering Authentik token in env")
+        return
+    status, _, body = http("GET", AUTH + "/api/v3/stages/email/?name=hayai-recovery-email",
+                           headers={"Authorization": "Bearer " + token})
+    results = body.get("results", []) if isinstance(body, dict) else []
+    if status != 200 or not results:
+        log(f"recovery stage: discovery HTTP {status}, results={len(results)}")
+        return
+    pk = results[0].get("pk")
+    status, _ = k8s("PATCH", f"/apis/apps/v1/namespaces/{NS}/deployments/hayai-metering", {
+        "spec": {"template": {"spec": {"containers": [{
+            "name": "app",
+            "env": [{"name": "METERING_AUTHENTIK_PORTAL_RECOVERY_EMAIL_STAGE",
+                     "value": str(pk)}]}]}}}})
+    log(f"recovery stage: metering env patched (HTTP {status})")
+
 def main():
     chain = ensure_license_chain()
     wait_for("metering health", lambda: (http("GET", METERING + "/q/health/ready")[0] == 200, "health"),
              timeout_s=600)
+    ensure_recovery_stage()
+    for t in EXTRA_CUSTOMERS:
+        ensure_customer(t)
     gen, state = load_state()
     portal_pending = False
     try:

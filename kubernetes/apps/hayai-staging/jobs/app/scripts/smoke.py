@@ -62,7 +62,7 @@ def main():
     check("token company claim", claims.get("hayai_company_id") == "staging-company-01")
     check("token environment claim", claims.get("hayai_environment") == "prod")
     check("token audience", claims.get("aud") == "https://app-staging.devtom.ch/api")
-    check("token issuer", claims.get("iss") == "https://auth-staging.devtom.ch/application/o/hayai-staging-api/")
+    check("token issuer", claims.get("iss") == "https://auth-staging.devtom.ch/application/o/hayai-api/")
     s, _, _ = http("POST", AUTH + "/application/o/token/", form={
         "grant_type": "client_credentials", "client_id": "hayai-staging-api",
         "username": username, "password": "wrong", "scope": "hayai:convert"})

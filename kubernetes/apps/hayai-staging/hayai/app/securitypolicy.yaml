@@ -18,8 +18,8 @@ spec:
     name: hayai-staging-browser-api
   oidc:
     provider:
-      issuer: https://auth-staging.devtom.ch/application/o/hayai-staging/
-      endSessionEndpoint: https://auth-staging.devtom.ch/application/o/hayai-staging/end-session/
+      issuer: https://auth-staging.devtom.ch/application/o/hayai/
+      endSessionEndpoint: https://auth-staging.devtom.ch/application/o/hayai/end-session/
     clientID: hayai-staging
     clientSecret:
       name: hayai-staging-oidc-secret
@@ -49,11 +49,11 @@ spec:
   jwt:
     providers:
     - name: hayai-browser
-      issuer: https://auth-staging.devtom.ch/application/o/hayai-staging/
+      issuer: https://auth-staging.devtom.ch/application/o/hayai/
       audiences:
       - hayai-staging
       remoteJWKS:
-        uri: https://auth-staging.devtom.ch/application/o/hayai-staging/jwks/
+        uri: https://auth-staging.devtom.ch/application/o/hayai/jwks/
       claimToHeaders:
       - claim: hayai_tenant_id
         header: X-Hayai-Tenant-Id
@@ -97,7 +97,7 @@ spec:
           claims:
           - name: iss
             values:
-            - https://auth-staging.devtom.ch/application/o/hayai-staging/
+            - https://auth-staging.devtom.ch/application/o/hayai/
     - name: allow-formats-detect
       action: Allow
       operation:
@@ -241,11 +241,11 @@ spec:
   jwt:
     providers:
     - name: hayai-staging-api
-      issuer: https://auth-staging.devtom.ch/application/o/hayai-staging-api/
+      issuer: https://auth-staging.devtom.ch/application/o/hayai-api/
       audiences:
       - https://app-staging.devtom.ch/api
       remoteJWKS:
-        uri: https://auth-staging.devtom.ch/application/o/hayai-staging-api/jwks/
+        uri: https://auth-staging.devtom.ch/application/o/hayai-api/jwks/
       claimToHeaders:
       - claim: hayai_tenant_id
         header: X-Hayai-Tenant-Id

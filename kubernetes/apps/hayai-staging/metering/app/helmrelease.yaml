@@ -67,7 +67,6 @@ spec:
               QUARKUS_SHUTDOWN_TIMEOUT: 50s
               METERING_AUTHENTIK_MODE: http
               METERING_AUTHENTIK_BASE_URL: https://auth-staging.devtom.ch
-              METERING_AUTHENTIK_PORTAL_RECOVERY_EMAIL_STAGE: 51000000-0000-4000-8000-000000000001
               QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://hayai-metering-postgres.hayai-staging.svc.cluster.local:5432/hayai_metering
               QUARKUS_DATASOURCE_USERNAME: hayai_metering
               METERING_OPERATOR_ADMIN_GROUP: hayai-metering-admins

@@ -13,8 +13,8 @@ spec:
     name: hayai-staging-metering-operator
   oidc:
     provider:
-      issuer: https://auth-staging.devtom.ch/application/o/hayai-staging-metering-operator/
-      endSessionEndpoint: https://auth-staging.devtom.ch/application/o/hayai-staging-metering-operator/end-session/
+      issuer: https://auth-staging.devtom.ch/application/o/hayai-metering-operator/
+      endSessionEndpoint: https://auth-staging.devtom.ch/application/o/hayai-metering-operator/end-session/
     clientID: hayai-staging-metering-operator
     clientSecret:
       name: hayai-staging-metering-operator-oidc-secret
@@ -35,11 +35,11 @@ spec:
     optional: true
     providers:
     - name: authentik-operator
-      issuer: https://auth-staging.devtom.ch/application/o/hayai-staging-metering-operator/
+      issuer: https://auth-staging.devtom.ch/application/o/hayai-metering-operator/
       audiences:
       - hayai-staging-metering-operator
       remoteJWKS:
-        uri: https://auth-staging.devtom.ch/application/o/hayai-staging-metering-operator/jwks/
+        uri: https://auth-staging.devtom.ch/application/o/hayai-metering-operator/jwks/
       extractFrom:
         cookies:
         - oidc-operator-id-token
@@ -79,8 +79,8 @@ spec:
     name: hayai-staging-portal
   oidc:
     provider:
-      issuer: https://auth-staging.devtom.ch/application/o/hayai-staging-portal/
-      endSessionEndpoint: https://auth-staging.devtom.ch/application/o/hayai-staging-portal/end-session/
+      issuer: https://auth-staging.devtom.ch/application/o/hayai-portal/
+      endSessionEndpoint: https://auth-staging.devtom.ch/application/o/hayai-portal/end-session/
     clientID: hayai-staging-portal
     clientSecret:
       name: hayai-staging-portal-oidc-secret
@@ -101,11 +101,11 @@ spec:
     optional: true
     providers:
     - name: authentik-portal
-      issuer: https://auth-staging.devtom.ch/application/o/hayai-staging-portal/
+      issuer: https://auth-staging.devtom.ch/application/o/hayai-portal/
       audiences:
       - hayai-staging-portal
       remoteJWKS:
-        uri: https://auth-staging.devtom.ch/application/o/hayai-staging-portal/jwks/
+        uri: https://auth-staging.devtom.ch/application/o/hayai-portal/jwks/
       extractFrom:
         cookies:
         - oidc-portal-id-token

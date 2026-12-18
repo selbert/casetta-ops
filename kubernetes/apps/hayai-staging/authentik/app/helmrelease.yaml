@@ -3,6 +3,17 @@ apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
   name: authentik-staging
+  annotations:
+    # One-off forced retry (2026-12-18): the upgrade/rollback
+    # stalled while the PostgreSQL pod was quota-blocked; the
+    # database is back (namespace ceiling now 6 CPU / 6GiB), so
+    # force helm-controller to reconcile, perform a one-off Helm
+    # upgrade even though chart/values are unchanged, and reset
+    # the remediation retry counter. All three annotations carry
+    # the same token; bump the token to trigger this again.
+    reconcile.fluxcd.io/requestedAt: "2026-12-18T19:55:35Z"
+    reconcile.fluxcd.io/forceAt: "2026-12-18T19:55:35Z"
+    reconcile.fluxcd.io/resetAt: "2026-12-18T19:55:35Z"
 spec:
   interval: 1h
   # First install / post-reset bootstrap runs migrations and the

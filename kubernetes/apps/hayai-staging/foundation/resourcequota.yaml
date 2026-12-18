@@ -1,6 +1,8 @@
 ---
 # Aggregate staging ceiling (Thomas, 2026-12-18; hayai#509/#511):
-# maximum 4 CPU / 4GiB for the staging workload under load, enforced
+# maximum 6 CPU / 6GiB for the staging workload under load, enforced
+# (raised from 4 CPU / 4GiB by Thomas on 2026-12-18 after squeezing
+# Authentik into the smaller ceiling stalled its Helm upgrades),
 # on both requests and limits so a load test cannot borrow production
 # capacity. The k6 generator is accounted separately and must not run
 # in this namespace. Raising this ceiling is a reviewed PR decision,
@@ -11,10 +13,10 @@ metadata:
   name: hayai-staging
 spec:
   hard:
-    requests.cpu: "4"
-    requests.memory: 4Gi
-    limits.cpu: "4"
-    limits.memory: 4Gi
+    requests.cpu: "6"
+    requests.memory: 6Gi
+    limits.cpu: "6"
+    limits.memory: 6Gi
     pods: "24"
     persistentvolumeclaims: "6"
     services: "16"

@@ -69,5 +69,28 @@ class EnsureCustomerTest(unittest.TestCase):
             self.run_seed([(409, {}, {"code": "CUSTOMER_ARCHIVED"})])
 
 
+class EnsureLicenseTest(unittest.TestCase):
+    def test_wait_for_payload_is_status_body_pair(self):
+        # Regression: wait_for returns only the payload, so
+        # ensure_license must unpack (status, body) directly.
+        # Unpacking "_, (status, body)" raised
+        # "too many values to unpack (expected 2)" in staging
+        # after the licence had already been issued.
+        tenant = dict(TENANT, instanceId="hayai-staging-saas",
+                      contractId="staging-contract")
+        state = {}
+        calls = []
+
+        def fake_admin(method, path, body=None):
+            calls.append((method, path))
+            return 201, {}, {"licenseId": "lic-1", "token": "tok-1"}
+
+        with mock.patch.object(seed, "admin", fake_admin):
+            seed.ensure_license(tenant, state)
+        self.assertEqual(calls, [("POST", "/api/v1/admin/licenses")])
+        self.assertEqual(state[tenant["tenantId"]]["licenseId"], "lic-1")
+        self.assertEqual(state[tenant["tenantId"]]["licenseToken"], "tok-1")
+
+
 if __name__ == "__main__":
     unittest.main()

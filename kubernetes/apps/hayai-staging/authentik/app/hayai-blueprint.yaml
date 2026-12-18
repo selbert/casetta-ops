@@ -170,6 +170,23 @@ data:
           - {permission: authentik_core.view_group, role: !KeyOf role-hayai-metering-portal-users}
           - {permission: authentik_core.add_user_to_group, role: !KeyOf role-hayai-metering-portal-users}
           - {permission: authentik_core.remove_user_from_group, role: !KeyOf role-hayai-metering-portal-users}
+      # Provisioner roles are carried by this group, not only assigned
+      # directly to the service-account user below: Authentik's RBAC
+      # model intends roles to be assigned to groups (users inherit
+      # group roles via all_roles), and after the blueprint first
+      # applied cleanly on 2026-12-18 the metering token still got
+      # HTTP 403 on GET /api/v3/core/groups/ (view_group) and on the
+      # recovery-stage list, i.e. the direct user->roles assignment
+      # did not take effect for the token's user. The direct
+      # assignment is kept as well; both paths grant the same roles.
+      - model: authentik_core.group
+        state: present
+        id: group-hayai-metering-provisioners
+        identifiers: {name: hayai-metering-provisioners}
+        attrs:
+          is_superuser: false
+          parents: []
+          roles: [!KeyOf role-hayai-metering-apikeys, !KeyOf role-hayai-metering-portal-users]
       - model: authentik_providers_oauth2.scopemapping
         state: present
         id: mapping-browser-detect
@@ -832,7 +849,7 @@ data:
           type: service_account
           path: service-accounts
           is_active: true
-          groups: []
+          groups: [!KeyOf group-hayai-metering-provisioners]
           roles: [!KeyOf role-hayai-metering-apikeys, !KeyOf role-hayai-metering-portal-users]
           attributes: {}
       - model: authentik_core.token

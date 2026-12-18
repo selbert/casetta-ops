@@ -45,8 +45,8 @@ spec:
             - {name: MP_DATABASE, value: /data/mailpit.db}
             - {name: MP_MAX_MESSAGES, value: "1000"}
           resources:
-            requests: {cpu: 25m, memory: 64Mi}
-            limits: {cpu: 100m, memory: 128Mi}
+            requests: {cpu: 25m, memory: 48Mi}
+            limits: {cpu: 100m, memory: 96Mi}
           readinessProbe:
             httpGet: {path: /api/v1/info, port: ui}
             periodSeconds: 5

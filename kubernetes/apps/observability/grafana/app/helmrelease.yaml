@@ -10,6 +10,13 @@ spec:
     name: grafana-operator
   interval: 1h
   values:
+    # Upgrade the CRDs together with the operator chart. With the chart
+    # default (immutable CRDs) Helm installs them only once, so a Renovate
+    # chart bump leaves the old CRD schemas in place and status fields the
+    # new operator writes can be pruned, leaving the Grafana instance
+    # permanently not ready for instanceSelector matching.
+    crds:
+      immutable: false
     dashboard:
       enabled: true
     serviceMonitor:

@@ -25,6 +25,21 @@ spec:
     - name: grafana
     - name: rook-ceph-cluster
       namespace: rook-ceph
+  # The datasources select this instance by the dashboards=grafana label,
+  # which already matches. The operator still excludes the instance from
+  # matching ("instanceSelector found no matching Grafana instances") while
+  # its stage is not complete/success, so wait for that stage here instead
+  # of reporting success while datasources cannot reconcile.
+  healthChecks:
+    - apiVersion: grafana.integreatly.org/v1beta1
+      kind: Grafana
+      name: grafana
+      namespace: observability
+  healthCheckExprs:
+    - apiVersion: grafana.integreatly.org/v1beta1
+      kind: Grafana
+      current: status.stage == 'complete' && status.stageStatus == 'success'
+      failed: status.stageStatus == 'failed'
   interval: 1h
   path: ./kubernetes/apps/observability/grafana/instance
   prune: true
@@ -33,4 +48,4 @@ spec:
     name: flux-system
     namespace: flux-system
   targetNamespace: observability
-  wait: false
+  timeout: 10m

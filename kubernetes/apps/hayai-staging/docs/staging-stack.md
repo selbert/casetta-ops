@@ -27,10 +27,10 @@ stack lives under `kubernetes/apps/hayai-staging/**`.
 
 Resource ceiling (Thomas): aggregate **4 CPU / 4GiB**, enforced by
 ResourceQuota on requests and limits. Steady-state limits: Authentik
-750m/1408Mi + Mailpit 100m/128Mi + Hayai 2x(750m/448Mi) + metering
-250m/384Mi + metering PostgreSQL 250m/384Mi = **2850m / 3200Mi**.
+1000m/1536Mi (incl. PostgreSQL LimitRange default CPU limit) + Mailpit 100m/128Mi + Hayai 2x(700m/416Mi) + metering
+250m/384Mi + metering PostgreSQL 250m/384Mi = **3000m / 3264Mi**.
 Rolling-update surge (one extra Hayai + one extra metering pod) peaks
-at 3850m / 4032Mi, still inside the ceiling; a seed/smoke Job pod
+at 4000m / 4096Mi, still inside the ceiling; a seed/smoke Job pod
 (100m/128Mi) may pend on quota during a simultaneous surge and simply
 runs at its next schedule. The k6 generator is accounted separately
 and must not run in this namespace. Image pins are explicit

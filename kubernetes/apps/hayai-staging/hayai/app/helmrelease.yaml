@@ -206,8 +206,8 @@ spec:
                 cpu: 100m
                 memory: 192Mi
               limits:
-                cpu: 750m
-                memory: 448Mi
+                cpu: 700m
+                memory: 416Mi
             envFrom:
             - secretRef:
                 name: hayai-staging-generated

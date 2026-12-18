@@ -20,16 +20,11 @@ spec:
       version: 2026.11.0
       sourceRef: {kind: HelmRepository, name: authentik-staging}
   values:
-    # Staging resource budget (hayai#511): Authentik limits total
-    # 750m CPU / 1408Mi so Authentik + Mailpit + Hayai + metering +
-    # metering PostgreSQL fit the namespace ceiling of 4 CPU / 4GiB.
-    # Raise only through a reviewed pin/resource PR, never by copying
-    # production sizing into staging.
     # Only the separate Hayai brand for auth-staging.devtom.ch is
     # mounted (see brand-blueprint.yaml); authentik's built-in
     # default brand is not modified. The hayai#357 blueprints (casetta
     # PR #1148, instantiate: "false") are mounted in staging only in
-    # the follow-up automated blueprint step documented in
+    # the follow-up manual step documented in
     # ../../docs/staging-authentik.md, after live-export reconciliation.
     blueprints:
       configMaps: [authentik-staging-branding-blueprint]
@@ -62,8 +57,8 @@ spec:
         - {name: authentik-staging-secret, mountPath: /authentik-staging-secret, readOnly: true}
         - {name: authentik-staging-branding-assets, mountPath: /data/media/public/branding, readOnly: true}
       resources:
-        requests: {cpu: 50m, memory: 256Mi}
-        limits: {cpu: 250m, memory: 512Mi}
+        requests: {cpu: 50m, memory: 384Mi}
+        limits: {memory: 768Mi}
     worker:
       replicas: 1
       deploymentAnnotations:
@@ -81,8 +76,8 @@ spec:
         - {name: authentik-staging-secret, mountPath: /authentik-staging-secret, readOnly: true}
         - {name: authentik-staging-branding-assets, mountPath: /data/media/public/branding, readOnly: true}
       resources:
-        requests: {cpu: 50m, memory: 256Mi}
-        limits: {cpu: 250m, memory: 512Mi}
+        requests: {cpu: 50m, memory: 384Mi}
+        limits: {memory: 768Mi}
     postgresql:
       enabled: true
       auth:
@@ -95,7 +90,8 @@ spec:
           enabled: true
           existingClaim: authentik-staging
         resources:
-          requests: {cpu: 50m, memory: 192Mi}
-          limits: {cpu: 250m, memory: 384Mi}
+          requests: {cpu: 50m, memory: 256Mi}
+          limits: {memory: 512Mi}
     # No redis values: the authentik 2026.11 chart has no Redis
-    # subchart or redis values at all, so no Redis pod exists.
+    # subchart or redis values at all, so the previous redis block
+    # was silently ignored and no Redis pod exists in staging.

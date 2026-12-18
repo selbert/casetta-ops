@@ -14,4 +14,26 @@ spec:
   prune: true
   sourceRef: {kind: GitRepository, name: flux-system, namespace: flux-system}
   targetNamespace: hayai-staging
-  wait: false
+  # Wait for the HelmRelease and both deployments instead of
+  # reporting "applied" while staging Authentik is still
+  # bootstrapping. On a fresh/reset database the server serves
+  # traffic (and 404s /flows/-/default/authentication/) before the
+  # worker's built-in blueprint pass creates the default login
+  # flow, so Ready here must mean the workloads actually came up;
+  # the login page itself is verified by the runbook smoke step in
+  # ../docs/staging-authentik.md.
+  wait: true
+  timeout: 15m
+  healthChecks:
+    - apiVersion: helm.toolkit.fluxcd.io/v2
+      kind: HelmRelease
+      name: authentik-staging
+      namespace: hayai-staging
+    - apiVersion: apps/v1
+      kind: Deployment
+      name: authentik-staging-server
+      namespace: hayai-staging
+    - apiVersion: apps/v1
+      kind: Deployment
+      name: authentik-staging-worker
+      namespace: hayai-staging

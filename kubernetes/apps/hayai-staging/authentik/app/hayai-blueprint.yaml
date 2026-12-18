@@ -754,7 +754,7 @@ data:
           email: staging-operator@staging.devtom.ch
           type: internal
           is_active: true
-          password: !Env HAYAI_STAGING_OPERATOR_PASSWORD
+          password: !Env [HAYAI_STAGING_OPERATOR_PASSWORD, ""]  # value from 1Password via ExternalSecret; empty default fails closed
           groups:
             - !KeyOf group-hayai-users
             - !KeyOf group-hayai-api-detect
@@ -775,7 +775,7 @@ data:
           email: staging-customer-admin@staging.devtom.ch
           type: internal
           is_active: true
-          password: !Env HAYAI_STAGING_CUSTOMER_ADMIN_PASSWORD
+          password: !Env [HAYAI_STAGING_CUSTOMER_ADMIN_PASSWORD, ""]  # value from 1Password via ExternalSecret; empty default fails closed
           groups:
             - !KeyOf group-hayai-customer-admins
           attributes:
@@ -792,7 +792,7 @@ data:
           email: staging-customer-viewer@staging.devtom.ch
           type: internal
           is_active: true
-          password: !Env HAYAI_STAGING_CUSTOMER_VIEWER_PASSWORD
+          password: !Env [HAYAI_STAGING_CUSTOMER_VIEWER_PASSWORD, ""]  # value from 1Password via ExternalSecret; empty default fails closed
           groups:
             - !KeyOf group-hayai-customer-viewers
           attributes:

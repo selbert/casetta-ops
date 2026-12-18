@@ -4,7 +4,7 @@
 # Built/pushed by .github/workflows/runner-image.yaml (maintainer-uploaded,
 # Muse GitHub App has no workflows permission) as
 # ghcr.io/selbert/casetta-runner:latest.
-FROM ghcr.io/actions/actions-runner:2.339.0
+FROM ghcr.io/actions/actions-runner:2.339.1
 
 ARG TEMURIN_VERSION=25.0.5.1+2
 

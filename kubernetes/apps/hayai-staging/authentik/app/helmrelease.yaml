@@ -60,8 +60,8 @@ spec:
         - {name: authentik-staging-secret, mountPath: /authentik-staging-secret, readOnly: true}
         - {name: authentik-staging-branding-assets, mountPath: /data/media/public/branding, readOnly: true}
       resources:
-        requests: {cpu: 50m, memory: 256Mi}
-        limits: {cpu: 250m, memory: 576Mi}
+        requests: {cpu: 100m, memory: 384Mi}
+        limits: {cpu: 500m, memory: 768Mi}
     worker:
       replicas: 1
       deploymentAnnotations:
@@ -83,8 +83,8 @@ spec:
         - {name: authentik-staging-secret, mountPath: /authentik-staging-secret, readOnly: true}
         - {name: authentik-staging-branding-assets, mountPath: /data/media/public/branding, readOnly: true}
       resources:
-        requests: {cpu: 50m, memory: 256Mi}
-        limits: {cpu: 250m, memory: 576Mi}
+        requests: {cpu: 100m, memory: 384Mi}
+        limits: {cpu: 500m, memory: 768Mi}
     postgresql:
       enabled: true
       auth:

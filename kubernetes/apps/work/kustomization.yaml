@@ -11,3 +11,4 @@ resources:
   - ./hayai/ks.yaml
   - ./authentik/ks.yaml
   - ./hayai-metering/ks.yaml
+  - ./hayai-bootstrap/ks.yaml

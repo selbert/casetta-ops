@@ -8,4 +8,6 @@ resources:
   - ./externalsecret-oidc.yaml
   - ./securitypolicy.yaml
   - ./httproutefilter.yaml
-  - ./externalsecret-metering-instance.yaml
+# No externalsecret-metering-instance.yaml: the instance identity
+# Secret is written by the hayai-operator-bootstrap Job
+# (../../hayai-bootstrap), no manual 1Password item.

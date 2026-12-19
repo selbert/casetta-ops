@@ -74,8 +74,9 @@ spec:
           # Secret/ConfigMap changes (same convention as the
           # other app-template apps). The metering instance
           # identity Secret (envFrom below) is the live case:
-          # when ExternalSecret first syncs it (or a credential
-          # rotation lands), pods restart and pick it up. The
+          # when the operator-bootstrap Job first writes it (or a
+          # credential rotation lands), pods restart and pick it
+          # up. The
           # OIDC client secret is read by Envoy, which watches
           # it itself.
           reloader.stakater.com/auto: "true"
@@ -220,10 +221,12 @@ spec:
               # 2026-12-19: production had no metering identity at
               # all). Plain binding here; instance/contract/
               # credential ids and the instance secret arrive via
-              # the hayai-metering-instance-secret envFrom below
-              # (ExternalSecret from 1Password item
-              # hayai-metering-instance, see
-              # externalsecret-metering-instance.yaml). No fixed
+              # the hayai-metering-instance-secret envFrom below,
+              # written by the hayai-operator-bootstrap Job
+              # (../../hayai-bootstrap), which auto-creates the
+              # operator customer/tenant/instance/licence/
+              # credential in metering -- no manual operator-UI
+              # or 1Password step. No fixed
               # tenant: this SaaS deployment attributes usage per
               # gateway-asserted header tenant, covered by the
               # operator licence's wildcard tenant-limits entry
@@ -248,12 +251,12 @@ spec:
               APP_METERING_EXPECTED_ENVIRONMENT: prod
               APP_METERING_AUTH_MODE: HMAC_SECRET
             envFrom:
-              # Optional until the 1Password item exists and
-              # ExternalSecret first syncs: the pod then starts,
-              # refuses startup naming the missing identity, and
-              # Reloader restarts it once the Secret lands (same
-              # pattern as staging's generated Secret). Old pods
-              # keep serving meanwhile (maxUnavailable: 0).
+              # Optional until the operator-bootstrap Job first
+              # writes the Secret: the pod then starts, refuses
+              # startup naming the missing identity, and Reloader
+              # restarts it once the Secret lands (same pattern as
+              # staging's generated Secret). Old pods keep serving
+              # meanwhile (maxUnavailable: 0).
               - secretRef:
                   name: hayai-metering-instance-secret
                   optional: true

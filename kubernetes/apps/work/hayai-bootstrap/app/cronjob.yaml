@@ -1,0 +1,22 @@
+# Periodic idempotent operator-bootstrap repair: every 15 minutes
+# so the operator customer/tenant/instance/licence/credential
+# self-heal (archived customer restored, lost identity Secret
+# rewritten, licence reissued if no longer active). First run on
+# deploy is the immediate Job in job.yaml; this CronJob is only
+# the repair loop. jobTemplate.spec is copied from that Job by
+# the kustomize replacement in kustomization.yaml — do not
+# duplicate the pod spec here.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: hayai-operator-bootstrap
+spec:
+  schedule: "*/15 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 900
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    # Replaced at build time with spec from Job
+    # hayai-operator-bootstrap-initial (see kustomization.yaml).
+    spec: {}

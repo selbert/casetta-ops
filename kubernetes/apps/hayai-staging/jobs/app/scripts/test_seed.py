@@ -99,45 +99,54 @@ class EnsureLicenseTest(unittest.TestCase):
 class SaveStateTest(unittest.TestCase):
     def test_no_licence_token_in_generated_secret(self):
         # New licence model (2026-12-19): the generated Secret
-        # carries only the instance credential (+ staging root
-        # public key). A stale APP_METERING_LICENSE_TOKEN from an
-        # older seed, and licence tokens in old seed state, are
-        # stripped on save; no licence is needed to write the
-        # reporter env at all.
+        # carries only the instance credential. A stale
+        # APP_METERING_LICENSE_TOKEN from an older seed, and
+        # licence tokens in old seed state, are stripped on
+        # save; no licence is needed to write the reporter env
+        # at all.
         # Same for the fixed tenant (2026-12-19):
         # APP_METERING_TENANT_ID is optional and staging omits it
         # so usage is attributed per header tenant; a stale key
         # from an older seed is stripped from the generated
-        # Secret and from seed state. Instance, contract,
-        # credential and root key stay.
+        # Secret and from seed state.
+        # Same for the licence root override (2026-12-19): no
+        # APP_METERING_LICENSE_ROOT_PUBLIC_KEY is written, so
+        # Hayai validates against the production root hardcoded
+        # in the application; a stale staging root key from an
+        # older seed is stripped from the generated Secret and
+        # from seed state. Instance, contract and credential
+        # stay.
         written = {}
         state = {seed.OPERATOR["tenantId"]: {
             "credentialId": "cred-1", "instanceSecret": "sec-1",
             "licenseId": "lic-op", "licenseToken": "stale-tok",
-            "APP_METERING_TENANT_ID": seed.OPERATOR["tenantId"]}}
+            "APP_METERING_TENANT_ID": seed.OPERATOR["tenantId"],
+            "APP_METERING_LICENSE_ROOT_PUBLIC_KEY": "stale-root"}}
         gen = {"APP_METERING_LICENSE_TOKEN": "stale-tok",
-               "APP_METERING_TENANT_ID": seed.OPERATOR["tenantId"]}
+               "APP_METERING_TENANT_ID": seed.OPERATOR["tenantId"],
+               "APP_METERING_LICENSE_ROOT_PUBLIC_KEY": "stale-root"}
         with mock.patch.object(
                 seed, "put_secret",
                 lambda name, data: written.update({name: data})):
-            seed.save_state(gen, state,
-                            {"STAGING_LICENSE_ROOT_PUBLIC_KEY": "root-pub"})
+            seed.save_state(gen, state)
         data = written["hayai-staging-generated"]
         self.assertNotIn("APP_METERING_LICENSE_TOKEN", data)
         self.assertNotIn("APP_METERING_TENANT_ID", data)
+        self.assertNotIn("APP_METERING_LICENSE_ROOT_PUBLIC_KEY", data)
         self.assertEqual(data["APP_METERING_INSTANCE_ID"],
                          seed.OPERATOR["instanceId"])
         self.assertEqual(data["APP_METERING_CONTRACT_ID"],
                          seed.OPERATOR["contractId"])
         self.assertEqual(data["APP_METERING_CREDENTIAL_ID"], "cred-1")
         self.assertEqual(data["APP_METERING_INSTANCE_SECRET"], "sec-1")
-        self.assertEqual(
-            data["APP_METERING_LICENSE_ROOT_PUBLIC_KEY"], "root-pub")
         saved = json.loads(data["STAGING_SEED_STATE"])
         self.assertNotIn(
             "licenseToken", saved[seed.OPERATOR["tenantId"]])
         self.assertNotIn(
             "APP_METERING_TENANT_ID", saved[seed.OPERATOR["tenantId"]])
+        self.assertNotIn(
+            "APP_METERING_LICENSE_ROOT_PUBLIC_KEY",
+            saved[seed.OPERATOR["tenantId"]])
 
 
 class EnsureRecoveryStageTest(unittest.TestCase):

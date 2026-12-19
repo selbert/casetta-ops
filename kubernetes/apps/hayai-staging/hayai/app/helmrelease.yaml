@@ -4,11 +4,18 @@
 # only by reviewed staging pin PR, never auto-promote). Tenant registry
 # is synthetic-only: the staging operator tenant plus the 10 synthetic
 # prod-profile tenants seeded by ../jobs (hayai#512). Metering reporter
-# identity/licence material arrives via the generated Secret written by
-# the seed Job (envFrom, optional until first seed; APP_METERING_ENABLED
-# is set there, so Hayai starts unmetered and Reloader restarts it into
-# the licensed staging instance once seeding completes). No production
-# hostname, secret or tenant is referenced.
+# identity arrives via the generated Secret written by the seed Job
+# (envFrom, optional until first seed; APP_METERING_ENABLED is set
+# there, so Hayai starts unmetered and Reloader restarts it into the
+# staging reporter instance once seeding completes). No licence root
+# override is set anywhere: Hayai validates licences against the
+# production root hardcoded in the application, so a licence minted
+# by staging metering does not validate and Hayai stays degraded
+# (1 request/minute) until a production-issued staging licence is
+# delivered -- see ../docs/staging-stack.md, "Staging licence via
+# the production intermediate". No production hostname, secret or
+# tenant is referenced yet; that plan is what will add the
+# production licence endpoint/credential, deliberately scoped.
 apiVersion: helm.toolkit.fluxcd.io/v2
 kind: HelmRelease
 metadata:
@@ -115,13 +122,20 @@ spec:
             env:
               TZ: Europe/Zurich
               QUARKUS_SHUTDOWN_TIMEOUT: 50s
-              # Temporary (2026-12-19): Hayai 3.14 refuses the staging
-              # licence root override outside dev/test, so the new pod
-              # never became ready and the old pod rejected metering's
-              # v4 revalidation tokens. Remove once Hayai embeds a
-              # scoped staging root; do not pin a Hayai release that
-              # removed the override property until then.
-              QUARKUS_PROFILE: test
+              # No QUARKUS_PROFILE override (2026-12-19): staging
+              # Hayai runs the default (prod) profile like
+              # production. The temporary test profile existed only
+              # because Hayai 3.14 refuses a licence root override
+              # outside dev/test; seed no longer injects
+              # APP_METERING_LICENSE_ROOT_PUBLIC_KEY (and strips a
+              # stale one from the generated Secret), so nothing
+              # needs the test profile any more. Sequencing: if a
+              # new pod starts before the seed Job has stripped the
+              # stale key it will refuse the override and stay
+              # unready while the old pod keeps serving
+              # (maxUnavailable: 0); the seed Job reruns on deploy
+              # (scripts ConfigMap hash) and Reloader then restarts
+              # Hayai without the key, so this self-heals.
               APP_TENANCY_MODE: enforce
               APP_TENANCY_TENANT_IDS: hayai-staging-operator-prod,staging-operator-test,staging-customer-test,staging-tenant-01-prod,staging-tenant-02-prod,staging-tenant-03-prod,staging-tenant-04-prod,staging-tenant-05-prod,staging-tenant-06-prod,staging-tenant-07-prod,staging-tenant-08-prod,staging-tenant-09-prod,staging-tenant-10-prod
               # Staging-only load-test quotas (hayai#507): synthetic

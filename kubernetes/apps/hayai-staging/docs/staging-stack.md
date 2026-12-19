@@ -134,18 +134,27 @@ deploy instead of waiting for the 15-minute repair tick.
 
 `jobs/app/scripts/seed.py`, stdlib-only Python:
 
-1. **Licence chain**: if `hayai-staging-license-chain` is absent or
-   the intermediate expires within 14 days, generate a staging
-   Ed25519 root + intermediate in-job. The root private key signs the
-   intermediate certificate and is **discarded, never persisted**;
-   only intermediate key/certificate + root public key are stored.
-   Metering consumes it via optional envFrom (Reloader restarts it);
-   staging Hayai trusts the staging root via
-   `APP_METERING_LICENSE_ROOT_PUBLIC_KEY` in the generated Secret.
-   That root public key is only the trust anchor for validating a
-   licence; it is not a licence itself.
-   The chain cannot cross-validate with production in either
-   direction. No production key material is copied or referenced.
+1. **Licence chain (staging metering only, interim)**: if
+   `hayai-staging-license-chain` is absent or the intermediate
+   expires within 14 days, generate a staging Ed25519 root +
+   intermediate in-job. The root private key signs the intermediate
+   certificate and is **discarded, never persisted**; only
+   intermediate key/certificate + root public key are stored, and
+   only staging metering consumes them via optional envFrom
+   (Reloader restarts it). This chain exists solely so staging
+   metering's own licence APIs keep working for provisioning tests.
+   **Hayai does not trust it**: seed writes no
+   `APP_METERING_LICENSE_ROOT_PUBLIC_KEY` into the generated Secret
+   (and strips a stale one left by an older seed), staging Hayai
+   runs the default prod profile with no root override, and Hayai
+   validates licences against the production root hardcoded in the
+   application. Licences staging metering mints therefore do not
+   validate in Hayai. Staging metering must never be given the
+   production intermediate: holding it is exactly what would let
+   it mint licences Hayai trusts. The trusted staging licence is
+   issued by production metering instead -- see "Staging licence
+   via the production intermediate (plan)" below. No production
+   key material is copied or referenced by the current stack.
 2. Customers: operator tenant `hayai-staging-operator-prod`
    (company `hayai-staging`) + 10 synthetic prod-profile tenants
    `staging-tenant-01-prod` .. `staging-tenant-10-prod`
@@ -175,12 +184,17 @@ deploy instead of waiting for the 15-minute repair tick.
    (`APP_METERING_CREDENTIAL_ID` / `APP_METERING_INSTANCE_SECRET`
    from the generated Secret); an offline licence env/file remains
    an optional alternative for deployments that cannot reach
-   metering, unused in staging. Until the startup fetch succeeds
-   Hayai runs **degraded at 1 request/minute**, then lifts to the
-   licence limits once the fetched licence validates against the
-   staging root public key. A stale `APP_METERING_LICENSE_TOKEN`
-   left by an older seed is stripped from the generated Secret on
-   the next seed run.
+   metering, unused in staging. Until a fetched licence validates
+   Hayai runs **degraded at 1 request/minute**. Right now the
+   licence it fetches is minted by staging metering under the
+   interim staging chain, so it does **not** validate against the
+   production root hardcoded in Hayai and staging Hayai stays
+   degraded until the production-issued staging licence below is
+   delivered; that is the accepted interim state, not a seed
+   failure. A stale `APP_METERING_LICENSE_TOKEN` or
+   `APP_METERING_LICENSE_ROOT_PUBLIC_KEY` left by an older seed is
+   stripped from the generated Secret (and seed state) on the next
+   seed run.
    **Tenant attribution (Thomas, 2026-12-19): no fixed tenant
    either.** `APP_METERING_TENANT_ID` is optional in Hayai; when
    set it pins usage to that tenant, when omitted Hayai attributes
@@ -190,9 +204,9 @@ deploy instead of waiting for the 15-minute repair tick.
    older seed from the generated Secret and seed state. The
    licence is unaffected: it is fetched by instance
    (`hayai-staging-saas`) and its operator wildcard tenant-limits
-   entry covers every header tenant. Instance, contract,
-   credential and staging root public key in the generated Secret
-   stay exactly as before.
+   entry covers every header tenant. Instance, contract and
+   credential in the generated Secret stay exactly as before; no
+   root public key is written there any more.
 4. One API key per tenant through real metering/Authentik
    provisioning (all four `hayai:*` scopes, 365d validity).
 5. Portal admin+viewer users per tenant via the metering admin JSON
@@ -202,13 +216,13 @@ deploy instead of waiting for the 15-minute repair tick.
    and smoke gates on it). One recovery email (tenant-01 admin)
    proves the Mailpit path without flooding the sink.
 6. Generated state: Secret `hayai-staging-generated` (Hayai reporter
-   env -- instance/contract IDs, instance credential and staging
-   licence root public key, deliberately **no**
-   `APP_METERING_LICENSE_TOKEN` and **no** fixed
+   env -- instance/contract IDs and instance credential,
+   deliberately **no** `APP_METERING_LICENSE_TOKEN`, **no**
+   `APP_METERING_LICENSE_ROOT_PUBLIC_KEY` and **no** fixed
    `APP_METERING_TENANT_ID`; Hayai fetches its licence by instance
-   at startup, degraded 1/min until fetched, and attributes usage
-   per header tenant -- plus per-tenant API-key username/secret
-   for smoke/k6 and seed state)
+   at startup, degraded 1/min until a production-issued licence
+   validates, and attributes usage per header tenant -- plus
+   per-tenant API-key username/secret for smoke/k6 and seed state)
    and ConfigMap `hayai-staging-generated` (non-secret tenant/
    instance/contract IDs + seed status). Secrets never leave the
    cluster, never appear in logs/Git/issues.
@@ -223,6 +237,87 @@ attributed to its header tenant -- a conversion made with
 tenant instances/licences additionally prove provisioning and the
 licence chain per tenant.
 
+## Staging licence via the production intermediate (plan)
+
+Not yet implemented. This is the agreed shape for giving staging
+Hayai a licence it actually trusts, without weakening the trust
+model. The one hard rule: **the production intermediate private
+key stays in production metering only.** Whoever holds it can mint
+licences every Hayai validates against the hardcoded production
+root, so it is never copied to staging metering, the seed Job, or
+any staging Secret -- and neither is the production root private
+key (which production metering itself does not hold online; it
+only signed the intermediate). Staging metering therefore can
+never mint a Hayai-trusted licence, by construction.
+
+Concrete flow, preferred (online fetch/revalidate):
+
+1. In **production metering / operator admin**, the operator
+   creates a dedicated, clearly labelled staging subject: customer/
+   tenant for company `hayai-staging`, environment `prod` (matching
+   staging Hayai's `APP_METERING_EXPECTED_COMPANY_ID` /
+   `APP_METERING_EXPECTED_ENVIRONMENT`), a contract and an instance
+   for the staging Hayai deployment, with the operator wildcard
+   tenant-limits entry (production metering's wildcard allowlist
+   gains exactly this tenant) and limits sized for staging/k6.
+   It is synthetic and non-billable: no price plan that can invoice
+   a real customer, and it is named so nobody mistakes it for one.
+2. Production metering issues the licence for that instance,
+   signed by the production intermediate. Hayai validates the
+   chain intermediate -> hardcoded production root, exactly as in
+   production. No root override, no test profile, no staging root
+   anywhere in Hayai.
+3. Only a **scoped licence credential** crosses into staging: the
+   instance credential Hayai uses to fetch/revalidate its licence
+   from production metering, delivered as a Secret via
+   ExternalSecret/1Password (never Git, never printed), separate
+   from the staging reporter credential. This needs Hayai to
+   support a licence endpoint/credential distinct from the usage
+   reporter endpoint/credential (e.g.
+   `APP_METERING_LICENSE_CENTRAL_URL` pointing at production
+   metering's machine licence routes while
+   `APP_METERING_CENTRAL_URL` stays staging metering), or, if the
+   licence is bound to the reporter instance identity, a decision
+   that the same instance id is registered in both meterings with
+   separate credentials per side. That Hayai/metering prerequisite
+   is the main open implementation item; casetta only wires the
+   resulting env/Secret once it exists.
+4. Staging Hayai fetches at startup and revalidates on the existing
+   interval/grace settings against production metering, so expiry,
+   limit changes and revocation in the production admin take
+   effect in staging without a redeploy. The gateway route from
+   staging Hayai to production metering exposes only the exact
+   licence fetch/revalidate POSTs, like the existing machine
+   routes.
+5. **Staging metering becomes usage-only** for the Hayai
+   deployment: usage/heartbeat reporting, invoice-data, portal and
+   admin provisioning tests, synthetic tenants and API keys. Its
+   interim ephemeral chain (seed step 1) can then be removed --
+   `ensure_license_chain`, the `hayai-staging-license-chain`
+   Secret/envFrom, and seed licence issuance -- or kept only as an
+   explicitly untrusted metering-API test fixture. Either way it
+   must never again be wired into Hayai's trust.
+
+Interim alternative if the split licence endpoint takes long
+(offline token): the operator issues the same production licence
+in the production admin, exports the token once, stores it in
+1Password, and an ExternalSecret injects it into staging Hayai as
+the offline licence env/file. No production connectivity and no
+shared credential, but the token is a bearer secret sitting in
+staging, revocation only bites at expiry/rotation, and rotation
+before expiry becomes a manual operator task (seed/smoke should
+warn on approaching expiry). Prefer the online flow; use offline
+only as a bridge, with a short licence validity.
+
+Verification when implemented: generated Secret and Hayai pod env
+contain no `APP_METERING_LICENSE_ROOT_PUBLIC_KEY` and no
+`QUARKUS_PROFILE` override; Hayai reports a validated licence
+whose intermediate is the production one; a licence minted by
+staging metering is rejected (negative test); revoking the
+staging licence in production admin drops staging Hayai to
+degraded after the revalidation grace; usage still lands in
+staging metering invoice-data under the header tenant.
+
 ## Smoke (CronJob `hayai-staging-smoke`, hourly)
 
 `jobs/app/scripts/smoke.py` gates on: login redirects to staging
@@ -236,13 +331,19 @@ the header tenant of the API key used** (not the operator tenant),
 and the portal recovery message captured in Mailpit. Any failure exits
 non-zero and is visible as a failed Job; there is no manual checklist.
 Licence expectation for smoke: it must not assume a licence token
-in Hayai's env/Secret. The billable conversion is expected to pass
-once Hayai has fetched its licence with the instance credential;
-if smoke runs in the window right after a Hayai start where the
-fetch has not completed yet, Hayai is degraded to 1 request/minute,
-so a rate-limited (429) conversion in that window is the degraded
-mode working as designed, not a licence failure -- smoke should
+or a licence root override in Hayai's env/Secret. Until the
+production-issued staging licence below lands, Hayai is degraded
+to 1 request/minute by design (the staging-chain licence it
+fetches does not validate against the hardcoded production root),
+so smoke must not gate on licensed limits and a rate-limited (429)
+conversion under load is the degraded mode working as designed,
+not a licence failure. Once the production licence flow lands,
+the billable conversion is expected to pass at licence limits
+after Hayai has fetched/revalidated that licence; smoke should
 retry/wait for the fetch rather than gate on a token being present.
+The smoke "licence chain mode" check only proves staging
+metering's interim chain is loaded; it says nothing about Hayai
+trusting staging-minted licences (it must not).
 Tenant expectation for smoke: it must not assume a fixed
 `APP_METERING_TENANT_ID` in Hayai's env/Secret either. The billable
 conversion's usage is expected in invoice-data under the header

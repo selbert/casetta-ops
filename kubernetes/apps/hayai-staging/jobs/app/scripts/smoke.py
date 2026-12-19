@@ -11,6 +11,31 @@ sys.path.insert(0, "/scripts")
 from common import *
 
 FAILURES = []
+
+RECOVERY_RECIPIENT = "staging-company-01-admin@staging.invalid"
+
+def portal_admin_pk(users):
+    """Authentik pk of the seeded tenant-01 portal admin, or None.
+
+    The admin API lists existing portal users with
+    ``authentikUserPk``; seed state is not available to smoke, and
+    existing users get no new recovery mail from the idempotent
+    seed, so smoke must look the user up and trigger one itself.
+    """
+    if not isinstance(users, list):
+        return None
+    for user in users:
+        if isinstance(user, dict) and user.get("username") == "staging-company-01-admin":
+            return user.get("authentikUserPk") or user.get("userPk") or user.get("pk")
+    return None
+
+def mailpit_recipient_count(messages, recipient=RECOVERY_RECIPIENT):
+    count = 0
+    for message in messages if isinstance(messages, list) else []:
+        if recipient in json.dumps(message):
+            count += 1
+    return count
+
 def check(name, cond, detail=""):
     log(f"{'PASS' if cond else 'FAIL'} {name} {detail}")
     if not cond:
@@ -116,13 +141,43 @@ def main():
     except RuntimeError as e:
         check("metering usage visible", False, str(e))
 
-    # Mailpit captured the portal recovery mail; no real SMTP path.
-    s, _, mail = http("GET", MAILPIT + "/api/v1/messages?limit=50")
-    messages = mail.get("messages", []) if isinstance(mail, dict) else []
-    recipients = json.dumps(messages)
-    check("mailpit recovery capture",
-          s == 200 and "staging-company-01-admin@staging.invalid" in recipients,
-          f"HTTP {s} messages={len(messages)} (portal users depend on metering #151)")
+    # Mailpit recovery capture; no real SMTP path. Seed only mails
+    # on first portal-user creation and is idempotent afterwards,
+    # so once Mailpit is cleared/restarted no recovery mail exists
+    # for existing users and a passive check fails forever. Smoke
+    # therefore triggers a fresh recovery mail for the existing
+    # tenant-01 admin through the metering admin API and waits for
+    # a new message to that recipient (one mail per hourly run).
+    def mailpit_messages():
+        s, _, mail = http("GET", MAILPIT + "/api/v1/messages?limit=50")
+        messages = mail.get("messages", []) if isinstance(mail, dict) else []
+        return s, messages
+    s, before = mailpit_messages()
+    before_count = mailpit_recipient_count(before)
+    s, _, users = admin("GET", "/api/v1/admin/customers/staging-tenant-01-prod/portal-users")
+    pk = portal_admin_pk(users)
+    check("portal admin present", s == 200 and bool(pk), f"HTTP {s}")
+    if pk:
+        s, _, body = admin(
+            "POST",
+            f"/api/v1/admin/customers/staging-tenant-01-prod/portal-users/{pk}/recovery-email",
+            {})
+        check("portal recovery email triggered", s == 200,
+              f"HTTP {s} code={body.get('code') if isinstance(body, dict) else None}")
+        def captured():
+            s, messages = mailpit_messages()
+            count = mailpit_recipient_count(messages)
+            return (s == 200 and count > before_count,
+                    f"HTTP {s} messages={len(messages)} recipient={count} before={before_count}")
+        try:
+            wait_for("mailpit recovery capture", captured,
+                     timeout_s=120, interval_s=5)
+            check("mailpit recovery capture", True)
+        except RuntimeError as e:
+            check("mailpit recovery capture", False, str(e))
+    else:
+        check("mailpit recovery capture", False,
+              "tenant-01 portal admin not found; seed has not created portal users")
 
     if FAILURES:
         log("SMOKE FAILED: " + ", ".join(FAILURES))

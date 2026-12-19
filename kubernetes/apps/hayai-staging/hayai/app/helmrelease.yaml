@@ -115,6 +115,13 @@ spec:
             env:
               TZ: Europe/Zurich
               QUARKUS_SHUTDOWN_TIMEOUT: 50s
+              # Temporary (2026-12-19): Hayai 3.14 refuses the staging
+              # licence root override outside dev/test, so the new pod
+              # never became ready and the old pod rejected metering's
+              # v4 revalidation tokens. Remove once Hayai embeds a
+              # scoped staging root; do not pin a Hayai release that
+              # removed the override property until then.
+              QUARKUS_PROFILE: test
               APP_TENANCY_MODE: enforce
               APP_TENANCY_TENANT_IDS: hayai-staging-operator-prod,staging-operator-test,staging-customer-test,staging-tenant-01-prod,staging-tenant-02-prod,staging-tenant-03-prod,staging-tenant-04-prod,staging-tenant-05-prod,staging-tenant-06-prod,staging-tenant-07-prod,staging-tenant-08-prod,staging-tenant-09-prod,staging-tenant-10-prod
               # Staging-only load-test quotas (hayai#507): synthetic

@@ -33,7 +33,7 @@ entry covers every header tenant.
 
 The operator customer/instance/licence/wildcard/identity Secret
 are NOT seeded here any more (Thomas, 2026-12-19): the shared
-operator-bootstrap Job (components/hayai-operator-bootstrap, the
+operator-bootstrap Job (apps/hayai/shared/hayai-operator-bootstrap, the
 same Job production runs) owns them in both environments. This
 seed keeps only staging synthetic extras: licence chain, 10
 synthetic tenants, labelled synthetic price plans (operator

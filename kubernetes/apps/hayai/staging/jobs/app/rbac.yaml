@@ -86,7 +86,7 @@ subjects:
 
 ---
 # Operator-bootstrap Job identity (shared with production,
-# components/hayai-operator-bootstrap): read/write only its two
+# apps/hayai/shared/hayai-operator-bootstrap): read/write only its two
 # Secrets in hayai-staging (resourceNames cannot cover create, so
 # create is namespace-scoped; get/update are pinned to the
 # identity + state Secrets). It cannot read the metering Secret,

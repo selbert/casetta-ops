@@ -1,6 +1,6 @@
 # Immediate idempotent operator bootstrap for staging: the same
-# shared Job production runs (components/hayai-operator-bootstrap,
-# apps/work/hayai-bootstrap), with staging BOOTSTRAP_* values, so
+# shared Job production runs (apps/hayai/shared/hayai-operator-bootstrap,
+# apps/hayai/prod/hayai-bootstrap), with staging BOOTSTRAP_* values, so
 # the operator customer/tenant/instance/licence/credential are
 # ensured by one mechanism in both environments instead of the
 # seed Job owning a second copy of the logic (Thomas,
@@ -49,7 +49,7 @@ spec:
           command: ["python3", "/scripts/operator_bootstrap.py"]
           env:
             # Shared bootstrap script configuration
-            # (components/hayai-operator-bootstrap); staging runs
+            # (apps/hayai/shared/hayai-operator-bootstrap); staging runs
             # the same Job with its own values. Namespace is read
             # from the service-account mount.
             - {

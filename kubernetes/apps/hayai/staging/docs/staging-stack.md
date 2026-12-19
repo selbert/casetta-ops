@@ -170,7 +170,7 @@ deploy instead of waiting for the 15-minute repair tick.
    `hayai-staging-operator-prod` (company `hayai-staging`) is
    **not** seeded here: the shared operator-bootstrap Job
    (`jobs/app/bootstrap-job.yaml` + CronJob repair, script in
-   `kubernetes/components/hayai-operator-bootstrap`, the same Job
+   `kubernetes/apps/hayai/shared/hayai-operator-bootstrap`, the same Job
    production runs in `work` with prod `BOOTSTRAP_*` values) owns
    the operator customer/instance (`hayai-staging-saas`)/
    licence/SaaS wildcard tenant-limits entry/identity Secret

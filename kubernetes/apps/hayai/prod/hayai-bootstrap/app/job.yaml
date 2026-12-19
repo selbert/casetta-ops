@@ -41,7 +41,7 @@ spec:
           command: ["python3", "/scripts/operator_bootstrap.py"]
           env:
             # Shared bootstrap script configuration
-            # (components/hayai-operator-bootstrap); staging runs
+            # (apps/hayai/shared/hayai-operator-bootstrap); staging runs
             # the same Job with its own values. Namespace is read
             # from the service-account mount.
             - {

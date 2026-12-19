@@ -19,6 +19,38 @@ spec:
         # already accepted). Two replicas + maxUnavailable: 0
         # means an update never drops below two ready pods.
         replicas: 2
+        horizontalPodAutoscaler:
+          # k6 2026-12-19 (hayai#507): Class B (1MiB attachment)
+          # sustainable at 2 req/s on one staging pod (p95 387ms),
+          # OOMKilled at 5 req/s with the old 416Mi limit. HPA alone
+          # cannot prevent OOM (scale-up lag), so the memory limit
+          # below is raised first and HPA scales on CPU/memory
+          # utilization of the requests. NOTE: per-tenant quota/rate
+          # state is per-pod in-memory, so effective tenant limits
+          # multiply with replica count.
+          minReplicas: 2
+          maxReplicas: 4
+          metrics:
+            - type: Resource
+              resource:
+                name: cpu
+                target: {type: Utilization, averageUtilization: 70}
+            - type: Resource
+              resource:
+                name: memory
+                target: {type: Utilization, averageUtilization: 75}
+          behavior:
+            scaleUp:
+              stabilizationWindowSeconds: 30
+              policies:
+                - {type: Pods, value: 2, periodSeconds: 60}
+                - {type: Percent, value: 100, periodSeconds: 60}
+            scaleDown:
+              # Heap/working set does not shrink promptly after a
+              # spike; a long window avoids flapping.
+              stabilizationWindowSeconds: 300
+              policies:
+                - {type: Percent, value: 50, periodSeconds: 60}
         strategy: RollingUpdate
         rollingUpdate:
           maxSurge: 1
@@ -208,11 +240,15 @@ spec:
               readOnlyRootFilesystem: true
               capabilities: { drop: ["ALL"] }
             resources:
+              # Requests sized for HPA utilization targets
+              # (70% cpu = 175m, 75% memory = 288Mi); limit doubled
+              # after the staging Class B OOM at 416Mi (hayai#507).
+              # No CPU limit: burst headroom, HPA reacts to usage.
               requests:
-                cpu: 50m
-                memory: 128Mi
+                cpu: 250m
+                memory: 384Mi
               limits:
-                memory: 512Mi
+                memory: 1Gi
     defaultPodOptions:
       securityContext:
         runAsNonRoot: true

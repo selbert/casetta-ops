@@ -21,11 +21,43 @@ spec:
   values:
     controllers:
       hayai:
-        # One baseline replica in staging: preserves the load-test
-        # pod size (700m/416Mi) inside the 6 CPU / 6GiB ceiling while
-        # Authentik and metering PostgreSQL get realistic limits.
-        # Load-test cells scale replicas explicitly (hayai#507).
+        # One baseline replica in staging, HPA to 2 inside the
+        # 6 CPU / 6GiB ceiling: at maxReplicas Hayai limits total
+        # 1400m/1536Mi; staging steady-state limits stay ~4.3GiB
+        # (plus one surge pod during rolling update, ~5.1GiB).
         replicas: 1
+        horizontalPodAutoscaler:
+          # k6 2026-12-19 (hayai#507): Class B (1MiB attachment)
+          # sustainable at 2 req/s on one staging pod (p95 387ms),
+          # OOMKilled at 5 req/s with the old 416Mi limit. HPA alone
+          # cannot prevent OOM (scale-up lag), so the memory limit
+          # below is raised first and HPA scales on CPU/memory
+          # utilization of the requests. NOTE: per-tenant quota/rate
+          # state is per-pod in-memory, so effective tenant limits
+          # multiply with replica count.
+          minReplicas: 1
+          maxReplicas: 2
+          metrics:
+            - type: Resource
+              resource:
+                name: cpu
+                target: {type: Utilization, averageUtilization: 70}
+            - type: Resource
+              resource:
+                name: memory
+                target: {type: Utilization, averageUtilization: 75}
+          behavior:
+            scaleUp:
+              stabilizationWindowSeconds: 30
+              policies:
+                - {type: Pods, value: 2, periodSeconds: 60}
+                - {type: Percent, value: 100, periodSeconds: 60}
+            scaleDown:
+              # Heap/working set does not shrink promptly after a
+              # spike; a long window avoids flapping.
+              stabilizationWindowSeconds: 300
+              policies:
+                - {type: Percent, value: 50, periodSeconds: 60}
         strategy: RollingUpdate
         rollingUpdate:
           maxSurge: 1
@@ -213,12 +245,16 @@ spec:
                 drop:
                 - ALL
             resources:
+              # Same requests as production so HPA targets mean the
+              # same thing; memory limit 768Mi is the staging
+              # LimitRange container max (was 416Mi, OOMKilled in
+              # k6 Class B at 5 req/s, hayai#507).
               requests:
-                cpu: 100m
-                memory: 192Mi
+                cpu: 250m
+                memory: 384Mi
               limits:
                 cpu: 700m
-                memory: 416Mi
+                memory: 768Mi
             envFrom:
             - secretRef:
                 name: hayai-staging-generated

@@ -72,10 +72,12 @@ spec:
         annotations:
           # Stakater Reloader: restart when a referenced
           # Secret/ConfigMap changes (same convention as the
-          # other app-template apps). Hayai currently consumes
-          # no Secret directly -- OIDC client secret is read by
-          # Envoy, which watches it itself -- so this is inert
-          # today and covers future envFrom/mounted secrets.
+          # other app-template apps). The metering instance
+          # identity Secret (envFrom below) is the live case:
+          # when ExternalSecret first syncs it (or a credential
+          # rotation lands), pods restart and pick it up. The
+          # OIDC client secret is read by Envoy, which watches
+          # it itself.
           reloader.stakater.com/auto: "true"
         pod:
           # Zero-downtime rolling updates (2026-12-15): new pod must
@@ -208,6 +210,49 @@ spec:
               # Hayai 3.8.0 containing the surface is pinned above.
               # Rollback: back to "false" (app 404, routes inert).
               APP_AGENT_ENABLED: "true"
+              # Metering is always on in Hayai 3.14.1 (no enabled
+              # switch; incomplete identity refuses startup, which
+              # is why the 3.14.1 pod CrashLoopBackOff'd on
+              # 2026-12-19: production had no metering identity at
+              # all). Plain binding here; instance/contract/
+              # credential ids and the instance secret arrive via
+              # the hayai-metering-instance-secret envFrom below
+              # (ExternalSecret from 1Password item
+              # hayai-metering-instance, see
+              # externalsecret-metering-instance.yaml). No fixed
+              # tenant: this SaaS deployment attributes usage per
+              # gateway-asserted header tenant, covered by the
+              # operator licence's wildcard tenant-limits entry
+              # (metering reconciliation ensures it for
+              # hayai-operator-prod). No licence token: Hayai
+              # fetches its licence at startup with the instance
+              # credential and runs degraded (1 request/minute
+              # instance-global) until the fetch succeeds.
+              # In-cluster service DNS, not metering.hayai.ch:
+              # metering NetworkPolicy admits the work namespace
+              # for exactly these usage/licence calls, and Hayai
+              # allows plain http only to *.svc.cluster.local
+              # (the licence still verifies against the embedded
+              # root, so a plaintext fake centre can only degrade
+              # the instance, never mint a licence). Expected
+              # company is deliberately unset: pinning a wrong
+              # company id would block licence installation;
+              # environment prod is certain for the operator
+              # tenant. Flush/heartbeat/revalidation keep the
+              # shipped defaults (30s/5m/1h).
+              APP_METERING_CENTRAL_URL: http://hayai-metering-app.work.svc.cluster.local:8080
+              APP_METERING_EXPECTED_ENVIRONMENT: prod
+              APP_METERING_AUTH_MODE: HMAC_SECRET
+            envFrom:
+              # Optional until the 1Password item exists and
+              # ExternalSecret first syncs: the pod then starts,
+              # refuses startup naming the missing identity, and
+              # Reloader restarts it once the Secret lands (same
+              # pattern as staging's generated Secret). Old pods
+              # keep serving meanwhile (maxUnavailable: 0).
+              - secretRef:
+                  name: hayai-metering-instance-secret
+                  optional: true
             probes:
               liveness: &probes
                 enabled: true

@@ -193,6 +193,25 @@ spec:
                   secretKeyRef:
                     name: hayai-metering-secret
                     key: METERING_OPERATOR_CSRF_SECRET
+              # Required, fail-closed: HMAC instance secrets are
+              # encrypted at rest with this key
+              # (metering.instance-secret-encryption-key, Base64 of
+              # exactly 32 bytes, `openssl rand -base64 32`; field
+              # METERING_INSTANCE_SECRET_ENCRYPTION_KEY on the
+              # original hayai-metering 1Password item, Kubernetes
+              # vault -- see externalsecret.yaml). Explicit
+              # secretKeyRef, not only envFrom, mirroring staging:
+              # a missing or misnamed field blocks the new pod
+              # visibly (old pods keep serving, maxUnavailable: 0)
+              # instead of instance creation failing later with
+              # INSTANCE_SECRET_ENCRYPTION_UNAVAILABLE, as the
+              # operator bootstrap hit 2026-12-19. Do not rotate
+              # the value once instances exist.
+              METERING_INSTANCE_SECRET_ENCRYPTION_KEY:
+                valueFrom:
+                  secretKeyRef:
+                    name: hayai-metering-secret
+                    key: METERING_INSTANCE_SECRET_ENCRYPTION_KEY
             envFrom:
               - secretRef:
                   name: hayai-metering-secret

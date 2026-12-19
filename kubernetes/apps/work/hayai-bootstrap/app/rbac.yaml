@@ -1,0 +1,32 @@
+# Bootstrap Job identity: read/write only its two Secrets in work
+# (resourceNames cannot cover create, so create is namespace-scoped;
+# get/update are pinned to the identity + state Secrets). It cannot
+# read the metering Secret, the OIDC Secrets, or any other Secret.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hayai-operator-bootstrap
+automountServiceAccountToken: true
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: hayai-operator-bootstrap
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create]
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [hayai-metering-instance-secret,
+                    hayai-operator-bootstrap-state]
+    verbs: [get, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: hayai-operator-bootstrap
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role,
+          name: hayai-operator-bootstrap}
+subjects:
+  - {kind: ServiceAccount, name: hayai-operator-bootstrap}

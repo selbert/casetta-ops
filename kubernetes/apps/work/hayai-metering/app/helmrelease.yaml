@@ -97,6 +97,10 @@ spec:
               # Graceful shutdown window inside the 60s pod
               # termination grace period (after 5s preStop).
               QUARKUS_SHUTDOWN_TIMEOUT: 50s
+              # OTel SDK off at runtime (no collector): sampler 0 alone
+              # still let the log exporter try localhost:4318. Enterprise
+              # opt-in would set false + sampler + endpoint together.
+              QUARKUS_OTEL_SDK_DISABLED: "true"
               # Authentik API-key provisioning enabled 2026-12-15
               # after Thomas created the hayai-metering service
               # account, its least-privilege provisioner role, an

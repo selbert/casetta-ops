@@ -7,7 +7,7 @@ resources:
 # Shared operator-bootstrap script, also used by staging
 # (apps/hayai-staging/jobs); only BOOTSTRAP_* env differs.
 components:
-  - ../../../components/hayai-operator-bootstrap
+  - ../../../../components/hayai-operator-bootstrap
 # Single source of truth for the pod spec: the CronJob copies
 # jobTemplate.spec from the immediate Job, so they cannot drift.
 replacements:

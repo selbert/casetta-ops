@@ -24,7 +24,7 @@ configMapGenerator:
 # Shared operator-bootstrap script, also used by production
 # (apps/work/hayai-bootstrap); only BOOTSTRAP_* env differs.
 components:
-  - ../../../components/hayai-operator-bootstrap
+  - ../../../../components/hayai-operator-bootstrap
 # Single source of truth for the seed pod spec: the periodic CronJob
 # copies jobTemplate.spec from the immediate Job, so the two can
 # never drift apart.

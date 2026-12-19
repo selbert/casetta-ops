@@ -11,6 +11,12 @@ or handed to Hayai (Thomas, 2026-12-19): Hayai fetches its licence
 from metering at startup with its instance credential; an offline
 licence env/file is optional and staging does not use one. Until
 the fetch succeeds Hayai runs degraded at 1 request/minute.
+Likewise no fixed tenant is configured (Thomas, 2026-12-19):
+APP_METERING_TENANT_ID is optional in Hayai, and staging omits it
+so this SaaS deployment attributes usage per header tenant (the
+gateway-asserted tenant of each request). The licence is still
+fetched by instance, and its operator wildcard tenant-limits
+entry covers every header tenant.
 
 Order: licence chain -> customers -> price plans -> instances ->
 licences -> operator wildcard tenant-limits -> API keys -> portal
@@ -73,24 +79,33 @@ def save_state(gen, state, chain):
     # strip any token an older seed stored in state, and drop a
     # stale APP_METERING_LICENSE_TOKEN key from the generated
     # Secret so Hayai cannot pick up a licence from its env.
+    # Same for a fixed tenant: strip any APP_METERING_TENANT_ID an
+    # older seed stored in state or the generated Secret, so Hayai
+    # cannot pin usage to the operator tenant instead of
+    # attributing it per header tenant.
     for entry in state.values():
         if isinstance(entry, dict):
             entry.pop("licenseToken", None)
+            entry.pop("APP_METERING_TENANT_ID", None)
     op = state.get(OPERATOR["tenantId"], {})
     gen = dict(gen)
     gen.pop("APP_METERING_LICENSE_TOKEN", None)
+    gen.pop("APP_METERING_TENANT_ID", None)
     gen["STAGING_SEED_STATE"] = json.dumps(state)
     if op.get("credentialId") and op.get("instanceSecret"):
-        # Hayai SaaS instance identity (operator tenant). Explicit env
-        # in the HelmRelease carries central-url/expected binding;
-        # these generated values complete the reporter configuration.
+        # Hayai SaaS instance identity. Explicit env in the
+        # HelmRelease carries central-url/expected binding; these
+        # generated values complete the reporter configuration.
         # No licence token: Hayai fetches its licence at startup
         # with this instance credential (degraded 1/min until then).
         # The root public key stays: it is the trust anchor Hayai
         # validates the fetched licence against in staging.
+        # No fixed tenant either: APP_METERING_TENANT_ID is omitted
+        # so usage is attributed per header tenant; the fetched
+        # licence (by instance, operator wildcard) covers them all.
+        # Instance/contract/credential/root key stay as before.
         gen.update({
             "APP_METERING_ENABLED": "true",
-            "APP_METERING_TENANT_ID": OPERATOR["tenantId"],
             "APP_METERING_INSTANCE_ID": OPERATOR["instanceId"],
             "APP_METERING_CONTRACT_ID": OPERATOR["contractId"],
             "APP_METERING_AUTH_MODE": "HMAC_SECRET",

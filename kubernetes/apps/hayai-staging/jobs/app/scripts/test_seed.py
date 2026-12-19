@@ -104,11 +104,19 @@ class SaveStateTest(unittest.TestCase):
         # older seed, and licence tokens in old seed state, are
         # stripped on save; no licence is needed to write the
         # reporter env at all.
+        # Same for the fixed tenant (2026-12-19):
+        # APP_METERING_TENANT_ID is optional and staging omits it
+        # so usage is attributed per header tenant; a stale key
+        # from an older seed is stripped from the generated
+        # Secret and from seed state. Instance, contract,
+        # credential and root key stay.
         written = {}
         state = {seed.OPERATOR["tenantId"]: {
             "credentialId": "cred-1", "instanceSecret": "sec-1",
-            "licenseId": "lic-op", "licenseToken": "stale-tok"}}
-        gen = {"APP_METERING_LICENSE_TOKEN": "stale-tok"}
+            "licenseId": "lic-op", "licenseToken": "stale-tok",
+            "APP_METERING_TENANT_ID": seed.OPERATOR["tenantId"]}}
+        gen = {"APP_METERING_LICENSE_TOKEN": "stale-tok",
+               "APP_METERING_TENANT_ID": seed.OPERATOR["tenantId"]}
         with mock.patch.object(
                 seed, "put_secret",
                 lambda name, data: written.update({name: data})):
@@ -116,6 +124,11 @@ class SaveStateTest(unittest.TestCase):
                             {"STAGING_LICENSE_ROOT_PUBLIC_KEY": "root-pub"})
         data = written["hayai-staging-generated"]
         self.assertNotIn("APP_METERING_LICENSE_TOKEN", data)
+        self.assertNotIn("APP_METERING_TENANT_ID", data)
+        self.assertEqual(data["APP_METERING_INSTANCE_ID"],
+                         seed.OPERATOR["instanceId"])
+        self.assertEqual(data["APP_METERING_CONTRACT_ID"],
+                         seed.OPERATOR["contractId"])
         self.assertEqual(data["APP_METERING_CREDENTIAL_ID"], "cred-1")
         self.assertEqual(data["APP_METERING_INSTANCE_SECRET"], "sec-1")
         self.assertEqual(
@@ -123,6 +136,8 @@ class SaveStateTest(unittest.TestCase):
         saved = json.loads(data["STAGING_SEED_STATE"])
         self.assertNotIn(
             "licenseToken", saved[seed.OPERATOR["tenantId"]])
+        self.assertNotIn(
+            "APP_METERING_TENANT_ID", saved[seed.OPERATOR["tenantId"]])
 
 
 class EnsureRecoveryStageTest(unittest.TestCase):

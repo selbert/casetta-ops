@@ -181,6 +181,18 @@ deploy instead of waiting for the 15-minute repair tick.
    staging root public key. A stale `APP_METERING_LICENSE_TOKEN`
    left by an older seed is stripped from the generated Secret on
    the next seed run.
+   **Tenant attribution (Thomas, 2026-12-19): no fixed tenant
+   either.** `APP_METERING_TENANT_ID` is optional in Hayai; when
+   set it pins usage to that tenant, when omitted Hayai attributes
+   usage per header tenant (the gateway-asserted tenant of each
+   request). Staging is a SaaS deployment, so seed writes no
+   `APP_METERING_TENANT_ID` and strips a stale one left by an
+   older seed from the generated Secret and seed state. The
+   licence is unaffected: it is fetched by instance
+   (`hayai-staging-saas`) and its operator wildcard tenant-limits
+   entry covers every header tenant. Instance, contract,
+   credential and staging root public key in the generated Secret
+   stay exactly as before.
 4. One API key per tenant through real metering/Authentik
    provisioning (all four `hayai:*` scopes, 365d validity).
 5. Portal admin+viewer users per tenant via the metering admin JSON
@@ -190,20 +202,26 @@ deploy instead of waiting for the 15-minute repair tick.
    and smoke gates on it). One recovery email (tenant-01 admin)
    proves the Mailpit path without flooding the sink.
 6. Generated state: Secret `hayai-staging-generated` (Hayai reporter
-   env -- instance credential and staging licence root public key,
-   deliberately **no** `APP_METERING_LICENSE_TOKEN`; Hayai fetches
-   its licence at startup, degraded 1/min until fetched -- plus
-   per-tenant API-key username/secret for smoke/k6 and seed state)
+   env -- instance/contract IDs, instance credential and staging
+   licence root public key, deliberately **no**
+   `APP_METERING_LICENSE_TOKEN` and **no** fixed
+   `APP_METERING_TENANT_ID`; Hayai fetches its licence by instance
+   at startup, degraded 1/min until fetched, and attributes usage
+   per header tenant -- plus per-tenant API-key username/secret
+   for smoke/k6 and seed state)
    and ConfigMap `hayai-staging-generated` (non-secret tenant/
    instance/contract IDs + seed status). Secrets never leave the
    cluster, never appear in logs/Git/issues.
 
-Known product limitation, stated plainly: the Hayai usage reporter
-has one configured instance identity, so staging conversions meter
-under the operator instance/contract even when the API key belongs to
-a synthetic tenant. The 10 tenant instances/licences prove
-provisioning and the licence chain; per-tenant SaaS usage attribution
-is a Hayai product gap, not something staging manifests can fix.
+Usage attribution: the Hayai reporter keeps one configured instance
+identity (`hayai-staging-saas`, operator contract/credential, licence
+fetched by instance with the operator wildcard), but with no fixed
+`APP_METERING_TENANT_ID` configured, each conversion's usage is
+attributed to its header tenant -- a conversion made with
+`staging-tenant-01-prod`'s API key meters under
+`staging-tenant-01-prod`, not under the operator tenant. The 10
+tenant instances/licences additionally prove provisioning and the
+licence chain per tenant.
 
 ## Smoke (CronJob `hayai-staging-smoke`, hourly)
 
@@ -213,8 +231,9 @@ UI, anonymous/forged-header API 401, admin-token negative, seeded
 registry present, licence chain mode, real token exchange with exact
 tenant/company/environment/audience/issuer claims, wrong app-password
 rejection, formats + agent instructions, a billable conversion
-outcome, usage visible in staging metering invoice-data, and the
-portal recovery message captured in Mailpit. Any failure exits
+outcome, usage visible in staging metering invoice-data **under
+the header tenant of the API key used** (not the operator tenant),
+and the portal recovery message captured in Mailpit. Any failure exits
 non-zero and is visible as a failed Job; there is no manual checklist.
 Licence expectation for smoke: it must not assume a licence token
 in Hayai's env/Secret. The billable conversion is expected to pass
@@ -224,6 +243,13 @@ fetch has not completed yet, Hayai is degraded to 1 request/minute,
 so a rate-limited (429) conversion in that window is the degraded
 mode working as designed, not a licence failure -- smoke should
 retry/wait for the fetch rather than gate on a token being present.
+Tenant expectation for smoke: it must not assume a fixed
+`APP_METERING_TENANT_ID` in Hayai's env/Secret either. The billable
+conversion's usage is expected in invoice-data under the header
+tenant asserted for that request (the synthetic tenant whose API
+key smoke used), attributed per tenant by the SaaS reporter --
+usage landing under `hayai-staging-operator-prod` for a synthetic
+tenant's conversion is a failure, not the expected shape.
 
 ## Reset (suspended Job `hayai-staging-reset`)
 

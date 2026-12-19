@@ -11,6 +11,19 @@ or handed to Hayai (Thomas, 2026-12-19): Hayai fetches its licence
 from metering at startup with its instance credential; an offline
 licence env/file is optional and staging does not use one. Until
 the fetch succeeds Hayai runs degraded at 1 request/minute.
+No licence root override is handed to Hayai either (2026-12-19):
+Hayai validates licences against the production root hardcoded
+in the application, and seed strips any stale
+APP_METERING_LICENSE_ROOT_PUBLIC_KEY an older seed wrote into
+the generated Secret or seed state. The staging metering chain
+below is interim only, so staging metering's own licence APIs
+keep working for provisioning tests; licences it mints are NOT
+trusted by Hayai. A staging licence Hayai trusts must be issued
+by production metering (production intermediate, signed by the
+production root) -- see "Staging licence via the production
+intermediate" in ../../docs/staging-stack.md. Until that flow
+lands, the licence Hayai fetches from staging metering fails
+production-root validation and Hayai stays degraded.
 Likewise no fixed tenant is configured (Thomas, 2026-12-19):
 APP_METERING_TENANT_ID is optional in Hayai, and staging omits it
 so this SaaS deployment attributes usage per header tenant (the
@@ -43,10 +56,16 @@ def ensure_license_chain():
             log(f"license chain: existing secret unreadable ({e}), regenerating")
     # Ephemeral staging root: generated here, signs the intermediate,
     # never persisted. Only the intermediate private key, its
-    # certificate and the root PUBLIC key are stored. This chain
-    # cannot validate against the production root embedded in Hayai;
-    # staging Hayai trusts it via APP_METERING_LICENSE_ROOT_PUBLIC_KEY
-    # in the generated Secret (dev/test override).
+    # certificate and the root PUBLIC key are stored, and only
+    # staging metering consumes them (optional envFrom). Interim
+    # only: this chain cannot validate against the production
+    # root hardcoded in Hayai, and Hayai is deliberately NOT
+    # given this root as an override any more, so licences
+    # staging metering mints are not trusted by Hayai. Staging
+    # metering must never hold the production intermediate --
+    # that would let it mint licences Hayai trusts. The trusted
+    # staging licence comes from production metering instead
+    # (see module docstring / staging-stack.md).
     now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
     not_before, not_after = now - datetime.timedelta(hours=1), now + datetime.timedelta(days=90)
     fmt = lambda d: d.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -74,7 +93,7 @@ def load_state():
     except Exception:
         return gen, {}
 
-def save_state(gen, state, chain):
+def save_state(gen, state):
     # Licence tokens are never persisted (see module docstring):
     # strip any token an older seed stored in state, and drop a
     # stale APP_METERING_LICENSE_TOKEN key from the generated
@@ -83,14 +102,21 @@ def save_state(gen, state, chain):
     # older seed stored in state or the generated Secret, so Hayai
     # cannot pin usage to the operator tenant instead of
     # attributing it per header tenant.
+    # Same for the licence root override: strip any
+    # APP_METERING_LICENSE_ROOT_PUBLIC_KEY an older seed stored
+    # in state or the generated Secret, so Hayai validates
+    # licences against the production root hardcoded in the
+    # application, never against the staging chain.
     for entry in state.values():
         if isinstance(entry, dict):
             entry.pop("licenseToken", None)
             entry.pop("APP_METERING_TENANT_ID", None)
+            entry.pop("APP_METERING_LICENSE_ROOT_PUBLIC_KEY", None)
     op = state.get(OPERATOR["tenantId"], {})
     gen = dict(gen)
     gen.pop("APP_METERING_LICENSE_TOKEN", None)
     gen.pop("APP_METERING_TENANT_ID", None)
+    gen.pop("APP_METERING_LICENSE_ROOT_PUBLIC_KEY", None)
     gen["STAGING_SEED_STATE"] = json.dumps(state)
     if op.get("credentialId") and op.get("instanceSecret"):
         # Hayai SaaS instance identity. Explicit env in the
@@ -98,20 +124,23 @@ def save_state(gen, state, chain):
         # generated values complete the reporter configuration.
         # No licence token: Hayai fetches its licence at startup
         # with this instance credential (degraded 1/min until then).
-        # The root public key stays: it is the trust anchor Hayai
-        # validates the fetched licence against in staging.
+        # No root override either: Hayai validates against the
+        # production root hardcoded in the application, so the
+        # staging-chain licence it currently fetches does not
+        # validate and it stays degraded until a
+        # production-issued staging licence is delivered (see
+        # module docstring / staging-stack.md).
         # No fixed tenant either: APP_METERING_TENANT_ID is omitted
         # so usage is attributed per header tenant; the fetched
         # licence (by instance, operator wildcard) covers them all.
-        # Instance/contract/credential/root key stay as before.
+        # Instance/contract/credential stay as before.
         gen.update({
             "APP_METERING_ENABLED": "true",
             "APP_METERING_INSTANCE_ID": OPERATOR["instanceId"],
             "APP_METERING_CONTRACT_ID": OPERATOR["contractId"],
             "APP_METERING_AUTH_MODE": "HMAC_SECRET",
             "APP_METERING_CREDENTIAL_ID": op["credentialId"],
-            "APP_METERING_INSTANCE_SECRET": op["instanceSecret"],
-            "APP_METERING_LICENSE_ROOT_PUBLIC_KEY": chain["STAGING_LICENSE_ROOT_PUBLIC_KEY"]})
+            "APP_METERING_INSTANCE_SECRET": op["instanceSecret"]})
     for i, t in enumerate(TENANTS[1:], 1):
         s = state.get(t["tenantId"], {})
         if s.get("apiKeyUsername"):
@@ -436,7 +465,7 @@ def ensure_recovery_stage():
              timeout_s=600)
 
 def main():
-    chain = ensure_license_chain()
+    ensure_license_chain()
     wait_for("metering health", lambda: (http("GET", METERING + "/q/health/ready")[0] == 200, "health"),
              timeout_s=600)
     ensure_recovery_stage()
@@ -450,17 +479,17 @@ def main():
             ensure_customer(t)
             state[t["tenantId"]] = state.get(t["tenantId"], {})
             state[t["tenantId"]]["pricePlanId"] = ensure_price_plan(t)
-            ensure_instance(t, state); save_state(gen, state, chain)
-            ensure_license(t, state); save_state(gen, state, chain)
+            ensure_instance(t, state); save_state(gen, state)
+            ensure_license(t, state); save_state(gen, state)
             if t is OPERATOR:
                 wildcard_pending = not ensure_operator_wildcard(state)
-                save_state(gen, state, chain)
-            ensure_api_key(t, state); save_state(gen, state, chain)
+                save_state(gen, state)
+            ensure_api_key(t, state); save_state(gen, state)
             if t is not OPERATOR:
                 portal_pending |= not ensure_portal_users(t, state)
-                save_state(gen, state, chain)
+                save_state(gen, state)
     finally:
-        save_state(gen, state, chain)
+        save_state(gen, state)
     put_configmap("hayai-staging-generated", {
         "tenants.json": json.dumps([{k: t[k] for k in
             ("tenantId", "companyId", "environment", "instanceId", "contractId")} for t in TENANTS], indent=2),

@@ -10,7 +10,7 @@ incrementally in the generated Secret, never printed.
 Order: licence chain -> customers -> price plans -> instances ->
 licences -> API keys -> portal users -> generated Secret/ConfigMap.
 """
-import base64, datetime, json, os, sys
+import base64, datetime, json, os, sys, time
 sys.path.insert(0, "/scripts")
 from common import *
 
@@ -225,6 +225,19 @@ def ensure_portal_users(t, state):
         status, _, body = admin("POST", f"/api/v1/admin/customers/{t['tenantId']}/portal-users", {
             "username": username, "name": f"{t['displayName']} {role}",
             "email": f"{username}@staging.invalid", "role": role})
+        # A metering pod from before the recovery-stage env patch
+        # may still answer briefly during rollout; it fails closed
+        # with PORTAL_USER_RECOVERY_UNAVAILABLE. Retry that code
+        # only, bounded, instead of failing the whole seed run.
+        for _ in range(12):
+            if not (status == 503 and isinstance(body, dict)
+                    and body.get("code") == "PORTAL_USER_RECOVERY_UNAVAILABLE"):
+                break
+            log(f"portal user {username}: recovery unavailable, retrying")
+            time.sleep(10)
+            status, _, body = admin("POST", f"/api/v1/admin/customers/{t['tenantId']}/portal-users", {
+                "username": username, "name": f"{t['displayName']} {role}",
+                "email": f"{username}@staging.invalid", "role": role})
         if status == 404:
             log("portal users: metering #151 API not in pinned image yet (pending)")
             return False
@@ -269,13 +282,61 @@ def ensure_recovery_stage():
     if status != 200 or not results:
         log(f"recovery stage: discovery HTTP {status}, results={len(results)}")
         return
-    pk = results[0].get("pk")
-    status, _ = k8s("PATCH", f"/apis/apps/v1/namespaces/{NS}/deployments/hayai-metering", {
+    pk = str(results[0].get("pk"))
+    deploy = f"/apis/apps/v1/namespaces/{NS}/deployments/hayai-metering"
+    status, current = k8s("GET", deploy)
+    if status == 200:
+        containers = (current.get("spec", {}).get("template", {})
+                      .get("spec", {}).get("containers", []))
+        for container in containers:
+            if container.get("name") != "app":
+                continue
+            for env in container.get("env", []):
+                if (env.get("name") ==
+                        "METERING_AUTHENTIK_PORTAL_RECOVERY_EMAIL_STAGE"
+                        and env.get("value") == pk):
+                    log("recovery stage: metering env already set")
+                    return
+    # Strategic merge patch, NOT JSON merge patch: merge patch
+    # replaces arrays wholesale, so the containers list would become
+    # a bare {name, env} container with no image and the apiserver
+    # rejects it HTTP 422 (observed 2026-12-18; metering then never
+    # got the stage UUID and portal-user creation failed closed
+    # PORTAL_USER_RECOVERY_UNAVAILABLE). Strategic merge merges
+    # containers/env by name, keeping image and existing env.
+    status, body = k8s("PATCH", deploy, {
         "spec": {"template": {"spec": {"containers": [{
             "name": "app",
             "env": [{"name": "METERING_AUTHENTIK_PORTAL_RECOVERY_EMAIL_STAGE",
-                     "value": str(pk)}]}]}}}})
+                     "value": pk}]}]}}}},
+        content_type="application/strategic-merge-patch+json")
+    if status not in (200, 201):
+        message = body.get("message") if isinstance(body, dict) else None
+        raise RuntimeError(
+            f"recovery stage: metering env patch HTTP {status} {message}")
     log(f"recovery stage: metering env patched (HTTP {status})")
+    # The env change rolls the metering pod; portal-user creation
+    # against the old pod fails closed until the new pod (with the
+    # stage UUID) is the ready one. Wait for the rollout, then for
+    # metering health, before seeding portal users.
+    def rolled_out():
+        status, dep = k8s("GET", deploy)
+        if status != 200:
+            return False, f"deployment GET HTTP {status}"
+        spec, st = dep.get("spec", {}), dep.get("status", {})
+        replicas = spec.get("replicas", 1)
+        ok = (st.get("observedGeneration", 0) >= dep.get("metadata", {}).get("generation", 0)
+              and st.get("updatedReplicas", 0) >= replicas
+              and st.get("readyReplicas", 0) >= replicas
+              and st.get("availableReplicas", 0) >= replicas
+              and not st.get("unavailableReplicas"))
+        return ok, st
+    wait_for("metering rollout with recovery stage", rolled_out,
+             timeout_s=600)
+    wait_for("metering health after recovery-stage patch",
+             lambda: (http("GET", METERING + "/q/health/ready")[0] == 200,
+                      "health"),
+             timeout_s=600)
 
 def main():
     chain = ensure_license_chain()

@@ -1,0 +1,72 @@
+# Immediate idempotent seed (hayai#512): Flux creates this Job as
+# soon as the staging jobs Kustomization first applies, so seeding
+# starts on deploy instead of waiting for the next CronJob tick.
+# The CronJob (seed-cronjob.yaml) remains the periodic repair loop
+# and derives its jobTemplate.spec from this Job via the kustomize
+# replacement in kustomization.yaml — edit the pod spec here only.
+# Generated credential material stays in-cluster.
+# A script change also reruns this Job: the scripts ConfigMap
+# name carries a content hash (see kustomization.yaml), so the
+# volume reference in the immutable pod template changes and
+# Flux force: true recreates the Job on deploy.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: hayai-staging-seed-initial
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 1800
+  # Delete the finished Job (and pod) one hour after completion so
+  # successful initial seeds do not linger in the job list; logs
+  # remain in VictoriaLogs. The CronJob copies this spec, so its
+  # finished jobs are cleaned up the same way. Note Flux recreates
+  # this initial Job on a later reconcile after deletion, which is
+  # harmless: seeding is idempotent and doubles as a repair run.
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: hayai-staging-seed
+        app.kubernetes.io/part-of: hayai-staging
+    spec:
+      restartPolicy: Never
+      serviceAccountName: hayai-staging-seed
+      automountServiceAccountToken: true
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: seed
+          # Stdlib-only scripts; no runtime installs (egress is
+          # closed). Pin digest in a reviewed follow-up pin PR.
+          image: docker.io/library/python:3.15-alpine
+          imagePullPolicy: IfNotPresent
+          command: ["python3", "/scripts/seed.py"]
+          env:
+            - { name: PYTHONPATH, value: /scripts }
+            # Least privilege (security audit F5): only the two
+            # metering-secret fields seed.py/common.py read, not
+            # the whole secret (Postgres password, CSRF/assertion
+            # secrets, instance-secret encryption key stay out of
+            # this pod's environment).
+            - name: METERING_ADMIN_TOKEN
+              valueFrom:
+                secretKeyRef: { name: hayai-staging-metering-secret, key: METERING_ADMIN_TOKEN }
+            - name: METERING_AUTHENTIK_API_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  { name: hayai-staging-metering-secret, key: METERING_AUTHENTIK_API_TOKEN }
+          resources:
+            requests: { cpu: 50m, memory: 48Mi }
+            limits: { cpu: 100m, memory: 96Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: scripts, mountPath: /scripts, readOnly: true }
+      volumes:
+        - name: scripts
+          configMap: { name: hayai-staging-jobs-scripts }

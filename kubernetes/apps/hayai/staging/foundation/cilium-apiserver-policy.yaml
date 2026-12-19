@@ -1,0 +1,21 @@
+---
+# Seed/reset Jobs write generated state / suspend Flux objects via
+# the Kubernetes API. Cilium entity policy allows exactly the
+# kube-apiserver destination for those two job identities; the
+# foundation NetworkPolicy otherwise denies external egress.
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: hayai-staging-jobs-apiserver
+spec:
+  endpointSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: [hayai-staging-seed, hayai-staging-reset]
+  egress:
+    - toEntities: [kube-apiserver]
+      toPorts:
+        - ports:
+            - { port: "443", protocol: TCP }
+            - { port: "6443", protocol: TCP }

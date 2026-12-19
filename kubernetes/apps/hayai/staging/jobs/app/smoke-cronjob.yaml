@@ -1,0 +1,77 @@
+# Automated smoke gate (hayai#513): hourly, fails visibly until the
+# whole staging path (blueprint, seed, metering #151) is green.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: hayai-staging-smoke
+spec:
+  schedule: "7 * * * *"
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 900
+  # Keep the job list short: only the latest success/failure.
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 1
+      activeDeadlineSeconds: 1800
+      ttlSecondsAfterFinished: 3600
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: hayai-staging-smoke
+            app.kubernetes.io/part-of: hayai-staging
+        spec:
+          restartPolicy: Never
+          serviceAccountName: default
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            runAsGroup: 10001
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: smoke
+              # Stdlib-only scripts; no runtime installs (egress is
+              # closed). Pin digest in a reviewed follow-up pin PR.
+              image: docker.io/library/python:3.15-alpine
+              imagePullPolicy: IfNotPresent
+              command: ["python3", "/scripts/smoke.py"]
+              env:
+                - { name: PYTHONPATH, value: /scripts }
+                # Least privilege (security audit F5): only the
+                # fields smoke.py/common.py read, not the whole
+                # metering/generated secrets. The generated keys
+                # stay optional so the pod still starts (and fails
+                # its visible check) before the first seed.
+                - name: METERING_ADMIN_TOKEN
+                  valueFrom:
+                    secretKeyRef: { name: hayai-staging-metering-secret, key: METERING_ADMIN_TOKEN }
+                - name: STAGING_API_KEY_01_USERNAME
+                  valueFrom:
+                    secretKeyRef:
+                      {
+                        name: hayai-staging-generated,
+                        key: STAGING_API_KEY_01_USERNAME,
+                        optional: true,
+                      }
+                - name: STAGING_API_KEY_01_SECRET
+                  valueFrom:
+                    secretKeyRef:
+                      {
+                        name: hayai-staging-generated,
+                        key: STAGING_API_KEY_01_SECRET,
+                        optional: true,
+                      }
+              resources:
+                requests: { cpu: 50m, memory: 48Mi }
+                limits: { cpu: 100m, memory: 96Mi }
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: [ALL] }
+              volumeMounts:
+                - { name: scripts, mountPath: /scripts, readOnly: true }
+          volumes:
+            - name: scripts
+              configMap: { name: hayai-staging-jobs-scripts }

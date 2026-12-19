@@ -1,0 +1,88 @@
+# Immediate idempotent operator bootstrap for staging: the same
+# shared Job production runs (apps/hayai/shared/hayai-operator-bootstrap,
+# apps/hayai/prod/hayai-bootstrap), with staging BOOTSTRAP_* values, so
+# the operator customer/tenant/instance/licence/credential are
+# ensured by one mechanism in both environments instead of the
+# seed Job owning a second copy of the logic (Thomas,
+# 2026-12-19). The seed Job keeps only synthetic extras (10
+# tenants, portal users, API keys, labelled synthetic price
+# plans). The CronJob (bootstrap-cronjob.yaml) is the periodic
+# repair loop and derives its jobTemplate.spec from this Job via
+# the kustomize replacement in kustomization.yaml — edit the pod
+# spec here only. Generated credential material stays in-cluster,
+# in hayai-metering-instance-secret (Hayai envFrom) and
+# hayai-operator-bootstrap-state; it is never printed, never in
+# git. First run after this lands rotates the operator instance
+# credential once (bootstrap state starts empty, the one-time
+# secret seed stored is not imported; overlapping rotation keeps
+# the old credential valid) and issues a fresh operator licence
+# with the wildcard; the previous licence stays valid in
+# metering, so either licence Hayai fetches covers all tenants.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: hayai-operator-bootstrap-initial
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 1800
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: hayai-operator-bootstrap
+        app.kubernetes.io/part-of: hayai-staging
+    spec:
+      restartPolicy: Never
+      serviceAccountName: hayai-operator-bootstrap
+      automountServiceAccountToken: true
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: bootstrap
+          # Stdlib-only script; no runtime installs. Same image
+          # as the seed Job.
+          image: docker.io/library/python:3.15-alpine
+          imagePullPolicy: IfNotPresent
+          command: ["python3", "/scripts/operator_bootstrap.py"]
+          env:
+            # Shared bootstrap script configuration
+            # (apps/hayai/shared/hayai-operator-bootstrap); staging runs
+            # the same Job with its own values. Namespace is read
+            # from the service-account mount.
+            - {
+                name: BOOTSTRAP_METERING_URL,
+                value: "http://hayai-metering-app.hayai-staging.svc.cluster.local:8080",
+              }
+            - { name: BOOTSTRAP_TENANT_ID, value: "hayai-staging-operator-prod" }
+            - { name: BOOTSTRAP_COMPANY_ID, value: "hayai-staging" }
+            - { name: BOOTSTRAP_DISPLAY_NAME, value: "Hayai staging operator" }
+            - { name: BOOTSTRAP_ENVIRONMENT, value: "prod" }
+            - { name: BOOTSTRAP_CONTACT_EMAIL, value: "operator@staging.invalid" }
+            - { name: BOOTSTRAP_INSTANCE_ID, value: "hayai-staging-saas" }
+            - { name: BOOTSTRAP_CONTRACT_ID, value: "hayai-staging-operator-contract" }
+            - { name: BOOTSTRAP_IDENTITY_SECRET, value: "hayai-metering-instance-secret" }
+            - { name: BOOTSTRAP_STATE_SECRET, value: "hayai-operator-bootstrap-state" }
+            # Least privilege: only the admin-token field of the
+            # metering Secret, not the whole Secret (Postgres
+            # password, licence signing key, assertion/CSRF
+            # secrets stay out of this pod's environment). The
+            # admin JSON API is in-cluster only (no HTTPRoute);
+            # metering NetworkPolicy admits the hayai-staging namespace.
+            - name: METERING_ADMIN_TOKEN
+              valueFrom:
+                secretKeyRef: { name: hayai-staging-metering-secret, key: METERING_ADMIN_TOKEN }
+          resources:
+            requests: { cpu: 50m, memory: 48Mi }
+            limits: { cpu: 100m, memory: 96Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: scripts, mountPath: /scripts, readOnly: true }
+      volumes:
+        - name: scripts
+          configMap: { name: hayai-operator-bootstrap-scripts }

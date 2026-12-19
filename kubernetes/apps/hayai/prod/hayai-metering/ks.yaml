@@ -1,0 +1,25 @@
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: hayai-metering
+spec:
+  components:
+    - ../../../../../components/volsync
+  dependsOn:
+    - name: rook-ceph-cluster
+      namespace: rook-ceph
+  interval: 1h
+  path: ./kubernetes/apps/hayai/prod/hayai-metering/app
+  postBuild:
+    substitute:
+      APP: hayai-metering
+      VOLSYNC_CAPACITY: 5Gi
+      # Postgres image runs as uid/gid 999; VolSync mover must match
+      # so the restored PVC is writable by the database.
+      VOLSYNC_PUID: "999"
+      VOLSYNC_PGID: "999"
+  prune: true
+  sourceRef: { kind: GitRepository, name: flux-system, namespace: flux-system }
+  targetNamespace: work
+  wait: false

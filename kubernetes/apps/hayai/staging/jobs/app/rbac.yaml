@@ -1,0 +1,119 @@
+---
+# Seed Job identity: read/write only the generated staging
+# Secret/ConfigMap state in this namespace (resourceNames cannot
+# cover create, so create is namespace-scoped; get/update/patch are
+# pinned to the two generated objects + licence chain).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hayai-staging-seed
+automountServiceAccountToken: true
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: hayai-staging-seed
+rules:
+  - apiGroups: [""]
+    resources: [secrets, configmaps]
+    verbs: [create]
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [hayai-staging-generated, hayai-staging-license-chain]
+    verbs: [get, update, patch]
+  - apiGroups: [""]
+    resources: [configmaps]
+    resourceNames: [hayai-staging-generated]
+    verbs: [get, update, patch]
+  # Recovery email-stage UUID discovery patches metering env.
+  - apiGroups: [apps]
+    resources: [deployments]
+    resourceNames: [hayai-metering]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: hayai-staging-seed
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: hayai-staging-seed }
+subjects:
+  - { kind: ServiceAccount, name: hayai-staging-seed }
+---
+# Reset Job identity: namespace-scoped only, used by the suspended
+# reset Job. It can suspend Flux objects and delete staging
+# workloads/PVCs/generated state in hayai-staging; it has no access
+# to any other namespace (production included).
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hayai-staging-reset
+automountServiceAccountToken: true
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: hayai-staging-reset
+rules:
+  - apiGroups: [kustomize.toolkit.fluxcd.io]
+    resources: [kustomizations]
+    verbs: [get, patch]
+  - apiGroups: [helm.toolkit.fluxcd.io]
+    resources: [helmreleases]
+    verbs: [get, patch]
+  - apiGroups: [batch]
+    resources: [cronjobs]
+    verbs: [get, patch]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [create]
+  - apiGroups: [apps]
+    resources: [deployments, statefulsets]
+    verbs: [delete]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [list]
+  - apiGroups: [""]
+    resources: [persistentvolumeclaims, secrets, configmaps]
+    verbs: [delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: hayai-staging-reset
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: hayai-staging-reset }
+subjects:
+  - { kind: ServiceAccount, name: hayai-staging-reset }
+
+---
+# Operator-bootstrap Job identity (shared with production,
+# apps/hayai/shared/hayai-operator-bootstrap): read/write only its two
+# Secrets in hayai-staging (resourceNames cannot cover create, so
+# create is namespace-scoped; get/update are pinned to the
+# identity + state Secrets). It cannot read the metering Secret,
+# the generated seed Secret, or any other Secret.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: hayai-operator-bootstrap
+automountServiceAccountToken: true
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: hayai-operator-bootstrap
+rules:
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [create]
+  - apiGroups: [""]
+    resources: [secrets]
+    resourceNames: [hayai-metering-instance-secret, hayai-operator-bootstrap-state]
+    verbs: [get, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: hayai-operator-bootstrap
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: Role, name: hayai-operator-bootstrap }
+subjects:
+  - { kind: ServiceAccount, name: hayai-operator-bootstrap }

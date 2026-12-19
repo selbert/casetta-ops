@@ -1,0 +1,158 @@
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: authentik-staging
+  annotations:
+    # One-off forced retry (2026-12-18): first the upgrade/rollback
+    # stalled while the PostgreSQL pod was quota-blocked, then the
+    # Recreate strategy failed server-side apply against the live
+    # Deployments' defaulted rollingUpdate block (see the strategy
+    # comment below). Force helm-controller to reconcile, perform a
+    # one-off Helm upgrade with the fixed values, and reset the
+    # remediation retry counter. All three annotations carry the
+    # same token; bump the token to trigger this again.
+    reconcile.fluxcd.io/requestedAt: "2026-12-18T20:17:00Z"
+    reconcile.fluxcd.io/forceAt: "2026-12-18T20:17:00Z"
+    reconcile.fluxcd.io/resetAt: "2026-12-18T20:17:00Z"
+spec:
+  interval: 1h
+  # First install / post-reset bootstrap runs migrations and the
+  # worker's built-in blueprint pass before the login flow exists;
+  # the default 5m Helm action timeout is too tight for that on this
+  # cluster (2026-12-18: install still Unknown at the 5m mark, login
+  # page 404ing on /flows/-/default/authentication/ meanwhile).
+  timeout: 15m
+  # A failed upgrade (2026-12-18: server deployment stalled while
+  # the PostgreSQL pod was quota-blocked, rollback stalled the
+  # same way) must retry on its own instead of waiting for the
+  # next spec change; staging is disposable and has no manual
+  # recovery step by design.
+  upgrade:
+    remediation:
+      retries: 3
+      remediateLastFailure: true
+  chart:
+    spec:
+      chart: authentik
+      # Same pinned version as production. Authentik forbids major
+      # version skips; upgrade staging first, one major at a time,
+      # manually. Renovate automerge stays disabled for Authentik.
+      version: 2026.11.1
+      sourceRef: { kind: HelmRepository, name: authentik-staging }
+  values:
+    # Two blueprints, both auto-instantiated: the separate Hayai
+    # brand for auth-staging.devtom.ch (brand-blueprint.yaml;
+    # authentik's built-in default brand is not modified) and the
+    # single Hayai staging identity blueprint (hayai-blueprint.yaml,
+    # hayai#510: groups, claims, providers, password-only flows,
+    # synthetic users, metering service account). The production
+    # blueprint draft (casetta PR #1148, instantiate: "false") is
+    # NOT mounted here; staging mirrors the live production
+    # contract with staging hostnames/secrets instead.
+    blueprints:
+      configMaps: [authentik-staging-branding-blueprint, authentik-staging-hayai-blueprint]
+    # Single-replica disposable staging: no-surge upgrades trade a
+    # brief staging outage for upgrades that never depend on surge
+    # headroom in the namespace quota (2026-12-18: RollingUpdate
+    # surge stalled upgrades/rollbacks inside the old 4 CPU / 4GiB
+    # ceiling; the ceiling is now 6 CPU / 6GiB, no-surge stays).
+    # Do NOT switch this to type: Recreate: the live Deployments
+    # carry the apiserver-defaulted spec.strategy.rollingUpdate
+    # block, which server-side apply does not prune (it is not
+    # owned by the Helm manager), so Recreate + the surviving
+    # rollingUpdate fails validation ("may not be specified when
+    # strategy type is 'Recreate'") and the upgrade stalls.
+    # RollingUpdate with maxSurge: 0 gives the same no-extra-pod
+    # behaviour for one replica and applies cleanly.
+    global:
+      deploymentStrategy:
+        type: RollingUpdate
+        rollingUpdate:
+          maxSurge: 0
+          maxUnavailable: 1
+    authentik:
+      secret_key: file:///authentik-staging-secret/secret-key
+      error_reporting: { enabled: false }
+      # Automated install (hayai#510): base URL is required for the
+      # bootstrap admin to be created from config, and the synthetic
+      # akadmin email is staging-only. The password itself arrives as
+      # AUTHENTIK_BOOTSTRAP_PASSWORD_HASH on the worker (below), never
+      # as a plaintext Helm value.
+      web:
+        base_url: https://auth-staging.devtom.ch
+      bootstrap_email: akadmin@auth-staging.devtom.ch
+      postgresql:
+        password: file:///authentik-staging-secret/postgres-password
+    server:
+      replicas: 1
+      deploymentAnnotations:
+        reloader.stakater.com/auto: "true"
+      volumes:
+        - name: authentik-staging-secret
+          secret: { secretName: authentik-staging-secret }
+        # Hayai brand logo/favicon SVGs; authentik resolves the
+        # relative media path branding/<file> under
+        # /data/media/public/ (same pattern as production).
+        - name: authentik-staging-branding-assets
+          configMap: { name: authentik-staging-branding-assets }
+      volumeMounts:
+        - { name: authentik-staging-secret, mountPath: /authentik-staging-secret, readOnly: true }
+        - {
+            name: authentik-staging-branding-assets,
+            mountPath: /data/media/public/branding,
+            readOnly: true,
+          }
+      resources:
+        requests: { cpu: 100m, memory: 384Mi }
+        limits: { cpu: 500m, memory: 768Mi }
+    worker:
+      replicas: 1
+      deploymentAnnotations:
+        reloader.stakater.com/auto: "true"
+      # Bootstrap variables are read by the worker on first startup
+      # only; envFrom keeps the hash out of git and out of the server.
+      envFrom:
+        - secretRef: { name: authentik-staging-bootstrap-secret }
+        # Blueprint !Env secrets (client secrets, synthetic user
+        # passwords, metering API token) from staging-only 1Password
+        # items; worker-only, the server never sees them.
+        - secretRef: { name: authentik-staging-blueprint-secret }
+      volumes:
+        - name: authentik-staging-secret
+          secret: { secretName: authentik-staging-secret }
+        - name: authentik-staging-branding-assets
+          configMap: { name: authentik-staging-branding-assets }
+      volumeMounts:
+        - { name: authentik-staging-secret, mountPath: /authentik-staging-secret, readOnly: true }
+        - {
+            name: authentik-staging-branding-assets,
+            mountPath: /data/media/public/branding,
+            readOnly: true,
+          }
+      resources:
+        requests: { cpu: 100m, memory: 384Mi }
+        limits: { cpu: 500m, memory: 768Mi }
+    postgresql:
+      enabled: true
+      auth:
+        username: authentik
+        database: authentik
+        existingSecret: authentik-staging-secret
+        secretKeys: { userPasswordKey: postgres-password }
+      primary:
+        persistence:
+          enabled: true
+          existingClaim: authentik-staging
+        # PostgreSQL gets a realistic staging budget (2026-12-18:
+        # at 250m/320Mi the pod produced no logs and Authentik got
+        # No route to host on the ClusterIP, i.e. no endpoints).
+        # Server+worker are restored to 500m/768Mi each; Thomas
+        # raised the staging ceiling to 6 CPU / 6GiB instead of
+        # offsetting this by trimming Authentik again.
+        resources:
+          requests: { cpu: 100m, memory: 256Mi }
+          limits: { cpu: 500m, memory: 512Mi }
+    # No redis values: the authentik 2026.11 chart has no Redis
+    # subchart or redis values at all, so the previous redis block
+    # was silently ignored and no Redis pod exists in staging.

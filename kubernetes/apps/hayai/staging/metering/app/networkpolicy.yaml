@@ -1,0 +1,82 @@
+# Staging ingress intent (hayai#511), mirroring production with
+# envoy-internal. NetworkPolicies union: foundation isolation is the
+# namespace boundary (no production/other-namespace cross-talk); this
+# policy records the intended app ingress if foundation is tightened.
+---
+# Metering ingress, fail-closed:
+# - envoy-internal only, port 8080: the three public surfaces
+#   (admin-staging.devtom.ch operator UI, portal-staging.devtom.ch customer
+#   portal, metering-staging.devtom.ch machine API). Browser identity
+#   headers are only trustworthy because this data plane (plus
+#   the gateway assertion secret) is the sole external path in;
+#   envoy-internal is deliberately NOT admitted, so there is no
+#   LAN bypass around OIDC. The machine surface needs no extra
+#   rule: same data plane, and its auth is the per-instance
+#   signature in the body, not network position.
+# - hayai-staging namespace, port 8080: internal traffic that must stay
+#   internal (SaaS Hayai usage/license calls, admin JSON API
+#   automation with X-Admin-Token). A work pod still cannot
+#   forge a browser identity: it does not hold the gateway
+#   assertion secrets, and metering fails closed without them.
+# - metering pods themselves, port 5432: app -> Postgres only.
+#   (Previously the whole hayai-staging namespace could reach 5432.)
+# The admin JSON API (/api/v1/admin/*) has no HTTPRoute on any
+# hostname and must never become internet-facing; routed paths
+# are only /, /customers*, /portal*, /oauth2* (browser hosts)
+# and the three exact machine POSTs (metering host), see
+# helmrelease.yaml.
+# VERIFY after rollout: kubelet probes (node-originated) still
+# pass under Cilium, and pod label
+# app.kubernetes.io/name=hayai-metering matches the live app and
+# Postgres pods (same selector as before this change).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: hayai-metering
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: hayai-metering
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: network
+          podSelector:
+            matchLabels:
+              gateway.envoyproxy.io/owning-gateway-namespace: network
+            matchExpressions:
+              - key: gateway.envoyproxy.io/owning-gateway-name
+                operator: In
+                values: [envoy-internal]
+      ports:
+        - { protocol: TCP, port: 8080 }
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: hayai-staging
+      ports:
+        - { protocol: TCP, port: 8080 }
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: hayai-metering
+      ports:
+        - { protocol: TCP, port: 5432 }
+    # Prometheus scrape (internal-only metrics, 2026-12-15): only the
+    # Prometheus server pods in observability may reach the app port, for
+    # GET /q/metrics. /q/* is gateway-404 on admin/portal/metering
+    # hostnames, so metrics are never internet-facing. The podSelector
+    # above also covers Postgres pods; nothing listens on 8080 there and
+    # 5432 stays restricted to metering pods.
+    # VERIFY live label: kubectl -n observability get pods --show-labels
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - { protocol: TCP, port: 8080 }

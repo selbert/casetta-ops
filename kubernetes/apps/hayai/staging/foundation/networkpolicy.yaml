@@ -1,0 +1,92 @@
+---
+# Staging isolation (hayai#511): synthetic staging pods may talk to
+# each other and to cluster DNS, and may be reached by the internal
+# Envoy data plane and Prometheus. Everything else is denied in both
+# directions, so staging cannot reach production namespaces/services
+# or external SMTP, and production/other namespaces cannot reach
+# staging. Mailpit UI/API has no HTTPRoute (cluster-internal; smoke Job reads it).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: hayai-staging-isolation
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+  ingress:
+    # Same-namespace traffic: Hayai <-> metering <-> Authentik,
+    # Authentik/metering -> Mailpit SMTP, apps -> their databases.
+    - from:
+        - podSelector: {}
+    # Internal gateway only (auth/app/admin/portal/metering staging
+    # hostnames). No envoy-external, no public hostname, no tunnel.
+    # Policy ports are POD ports after Service translation, not
+    # Service ports: Hayai/metering pods listen on 8080, the
+    # Authentik server pod on 9000 (its Service maps 80 -> 9000).
+    # Allowing only 80/8080 dropped Envoy -> Authentik SYNs, so
+    # OIDC discovery/JWKS fetches timed out (upstream :9000,
+    # ~10s, downstream_remote_disconnect): app login 401 instead
+    # of a redirect, admin 403, token exchange 503. Issuer slugs
+    # (hayai, hayai-api, hayai-metering-operator, hayai-portal)
+    # are the blueprint application slugs inside the isolated
+    # staging Authentik and are correct; only client IDs carry
+    # the hayai-staging* prefix.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: network
+          # Only the envoy-internal data plane (security audit
+          # F4), not every pod in the network namespace; same
+          # selector the egress rule below and the staging app
+          # NetworkPolicies already use.
+          podSelector:
+            matchLabels:
+              gateway.envoyproxy.io/owning-gateway-namespace: network
+            matchExpressions:
+              - key: gateway.envoyproxy.io/owning-gateway-name
+                operator: In
+                values: [envoy-internal]
+      ports:
+        - { protocol: TCP, port: 8080 }
+        - { protocol: TCP, port: 9000 }
+    # Prometheus scrape of internal-only /q/metrics.
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: prometheus
+      ports:
+        - { protocol: TCP, port: 8080 }
+  egress:
+    - to:
+        - podSelector: {}
+    # Internal gateway only, for smoke checks against
+    # *-staging.devtom.ch. Jobs resolve the envoy-internal Service
+    # DNS name (envoy-internal.network.svc.cluster.local:443) and
+    # send the logical staging hostname as Host/TLS SNI, so no LAN
+    # DNS name and no LoadBalancer /32 egress is needed. The policy
+    # port is the Envoy pod port after Service translation
+    # (443 -> 10443); allowing 443 here drops the SYN and the job
+    # times out. No external egress, no external SMTP, no
+    # production namespace.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: network
+          podSelector:
+            matchLabels:
+              gateway.envoyproxy.io/owning-gateway-namespace: network
+            matchExpressions:
+              - key: gateway.envoyproxy.io/owning-gateway-name
+                operator: In
+                values: [envoy-internal]
+      ports:
+        - { protocol: TCP, port: 10443 }
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }

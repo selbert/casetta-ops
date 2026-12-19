@@ -19,13 +19,24 @@ spec:
         - podSelector: {}
     # Internal gateway only (auth/app/admin/portal/metering staging
     # hostnames). No envoy-external, no public hostname, no tunnel.
+    # Policy ports are POD ports after Service translation, not
+    # Service ports: Hayai/metering pods listen on 8080, the
+    # Authentik server pod on 9000 (its Service maps 80 -> 9000).
+    # Allowing only 80/8080 dropped Envoy -> Authentik SYNs, so
+    # OIDC discovery/JWKS fetches timed out (upstream :9000,
+    # ~10s, downstream_remote_disconnect): app login 401 instead
+    # of a redirect, admin 403, token exchange 503. Issuer slugs
+    # (hayai, hayai-api, hayai-metering-operator, hayai-portal)
+    # are the blueprint application slugs inside the isolated
+    # staging Authentik and are correct; only client IDs carry
+    # the hayai-staging* prefix.
     - from:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: network
       ports:
-        - {protocol: TCP, port: 80}
         - {protocol: TCP, port: 8080}
+        - {protocol: TCP, port: 9000}
     # Prometheus scrape of internal-only /q/metrics.
     - from:
         - namespaceSelector:

@@ -6,6 +6,7 @@ Run from this directory with:
 Intentionally not listed in the jobs kustomization ConfigMap
 generator, so it is not deployed to the cluster.
 """
+import os
 import unittest
 from unittest import mock
 
@@ -90,6 +91,63 @@ class EnsureLicenseTest(unittest.TestCase):
         self.assertEqual(calls, [("POST", "/api/v1/admin/licenses")])
         self.assertEqual(state[tenant["tenantId"]]["licenseId"], "lic-1")
         self.assertEqual(state[tenant["tenantId"]]["licenseToken"], "tok-1")
+
+
+class EnsureRecoveryStageTest(unittest.TestCase):
+    def run_recovery(self, deployment):
+        calls = []
+
+        def fake_http(method, url, headers=None):
+            return 200, {}, {"results": [{"pk": "stage-uuid"}]}
+
+        def fake_k8s(method, path, body=None, content_type=None):
+            calls.append((method, body, content_type))
+            if method == "GET":
+                return 200, deployment
+            return 200, {}
+
+        def fake_wait(desc, fn, timeout_s=600):
+            ok, payload = fn()
+            self.assertTrue(ok, desc)
+            return payload
+
+        with mock.patch.dict(os.environ,
+                             {"METERING_AUTHENTIK_API_TOKEN": "test"}), \
+                mock.patch.object(seed, "http", fake_http), \
+                mock.patch.object(seed, "k8s", fake_k8s), \
+                mock.patch.object(seed, "wait_for", fake_wait):
+            seed.ensure_recovery_stage()
+        return calls
+
+    def test_patch_is_strategic_merge_not_json_merge(self):
+        # Regression: JSON merge patch replaces the containers array
+        # wholesale (bare {name, env}, no image) and the apiserver
+        # rejects it HTTP 422, so metering never got the stage UUID
+        # and portal users failed PORTAL_USER_RECOVERY_UNAVAILABLE.
+        deployment = {"metadata": {"generation": 2},
+                      "spec": {"replicas": 1, "template": {"spec": {
+                          "containers": [{"name": "app",
+                                          "image": "img", "env": []}]}}},
+                      "status": {"observedGeneration": 2,
+                                 "updatedReplicas": 1, "readyReplicas": 1,
+                                 "availableReplicas": 1}}
+        calls = self.run_recovery(deployment)
+        patch = [c for c in calls if c[0] == "PATCH"]
+        self.assertEqual(len(patch), 1)
+        self.assertEqual(patch[0][2],
+                         "application/strategic-merge-patch+json")
+        env = patch[0][1]["spec"]["template"]["spec"]["containers"][0]["env"]
+        self.assertEqual(env, [{
+            "name": "METERING_AUTHENTIK_PORTAL_RECOVERY_EMAIL_STAGE",
+            "value": "stage-uuid"}])
+
+    def test_already_set_is_noop(self):
+        deployment = {"spec": {"template": {"spec": {"containers": [{
+            "name": "app", "env": [{
+                "name": "METERING_AUTHENTIK_PORTAL_RECOVERY_EMAIL_STAGE",
+                "value": "stage-uuid"}]}]}}}}
+        calls = self.run_recovery(deployment)
+        self.assertEqual([c[0] for c in calls], ["GET"])
 
 
 if __name__ == "__main__":

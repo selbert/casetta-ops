@@ -8,7 +8,8 @@ resumable: state that metering returns exactly once (instance secrets, API-key s
 incrementally in the generated Secret, never printed.
 
 Order: licence chain -> customers -> price plans -> instances ->
-licences -> API keys -> portal users -> generated Secret/ConfigMap.
+licences -> operator wildcard tenant-limits -> API keys -> portal
+users -> generated Secret/ConfigMap.
 """
 import base64, datetime, json, os, sys, time
 sys.path.insert(0, "/scripts")
@@ -194,6 +195,69 @@ def ensure_license(t, state):
     s["licenseToken"] = body["token"]
     log(f"license issued: {t['instanceId']} {s['licenseId']}")
 
+# Prod environment profile limits metering signs for the wildcard
+# entry (operator tenant is prod-profile): 120/min, 4 concurrent,
+# 64 MiB/min, 32 MiB payload, applied per tenant.
+OPERATOR_WILDCARD_LIMITS = {"requestsPerMinute": 120, "maxConcurrent": 4,
+                            "bytesPerMinute": 67108864,
+                            "maxPayloadBytes": 33554432}
+
+def ensure_operator_wildcard(state):
+    """SaaS operator licence wildcard, automatically (metering #170).
+
+    Idempotent: a licence already carrying the wildcard entry is
+    left untouched. Otherwise POST tenant-limits with only the
+    wildcard entry (limits null = derive from the operator prod
+    profile) and verify the effective entry metering returns.
+    Returns False (pending, retried by the 15-minute repair loop)
+    while the pinned metering image predates the tenant-limits API
+    (404) or the allowlist env has not rolled out yet (422
+    LICENSE_WILDCARD_NOT_ALLOWED); metering startup reconciliation
+    also ensures the wildcard once that release is pinned. The
+    wildcard is signed into the token at Hayai's next
+    revalidation, so no token reinstall is needed.
+    """
+    license_id = state.get(OPERATOR["tenantId"], {}).get("licenseId")
+    if not license_id:
+        raise RuntimeError("operator wildcard: no operator licence in seed state")
+    status, _, body = admin("GET", f"/api/v1/admin/licenses/{license_id}")
+    if status == 200 and isinstance(body, dict):
+        entries = body.get("tenantLimitEntries") or []
+        if any(isinstance(e, dict) and e.get("tenantId") == "*"
+               for e in entries):
+            log(f"operator licence wildcard already set: {license_id}")
+            return True
+    status, _, body = admin(
+        "POST", f"/api/v1/admin/licenses/{license_id}/tenant-limits",
+        {"tenantLimits": [{"tenantId": "*"}]})
+    code = body.get("code") if isinstance(body, dict) else None
+    if status == 404:
+        log("operator licence wildcard: metering tenant-limits API "
+            "not in pinned image yet (pending metering #170)")
+        return False
+    if status == 422 and code == "LICENSE_WILDCARD_NOT_ALLOWED":
+        log("operator licence wildcard: allowlist env not rolled "
+            "out to metering yet (pending)")
+        return False
+    if status != 200 or not isinstance(body, dict):
+        raise RuntimeError(
+            f"operator licence wildcard {license_id}: HTTP {status} {code}")
+    entries = body.get("tenantLimits") or []
+    wildcard = [e for e in entries
+                if isinstance(e, dict) and e.get("tenantId") == "*"]
+    primary = [e for e in entries
+               if isinstance(e, dict)
+               and e.get("tenantId") == OPERATOR["tenantId"]]
+    if len(wildcard) != 1 or not primary \
+            or wildcard[0].get("limits") != OPERATOR_WILDCARD_LIMITS:
+        raise RuntimeError(
+            f"operator licence wildcard {license_id}: effective "
+            f"tenantLimits {entries} do not carry the prod-profile "
+            f"wildcard {OPERATOR_WILDCARD_LIMITS} plus the operator entry")
+    log(f"operator licence wildcard set: {license_id} "
+        "(prod profile limits per tenant)")
+    return True
+
 def ensure_api_key(t, state):
     s = state.setdefault(t["tenantId"], {})
     if s.get("apiKeyUsername") and s.get("apiKeySecret"):
@@ -347,6 +411,7 @@ def main():
         ensure_customer(t)
     gen, state = load_state()
     portal_pending = False
+    wildcard_pending = False
     try:
         for t in TENANTS:
             ensure_customer(t)
@@ -354,6 +419,9 @@ def main():
             state[t["tenantId"]]["pricePlanId"] = ensure_price_plan(t)
             ensure_instance(t, state); save_state(gen, state, chain)
             ensure_license(t, state); save_state(gen, state, chain)
+            if t is OPERATOR:
+                wildcard_pending = not ensure_operator_wildcard(state)
+                save_state(gen, state, chain)
             ensure_api_key(t, state); save_state(gen, state, chain)
             if t is not OPERATOR:
                 portal_pending |= not ensure_portal_users(t, state)
@@ -363,8 +431,14 @@ def main():
     put_configmap("hayai-staging-generated", {
         "tenants.json": json.dumps([{k: t[k] for k in
             ("tenantId", "companyId", "environment", "instanceId", "contractId")} for t in TENANTS], indent=2),
-        "seed-status": "portal-users-pending-metering-151" if portal_pending else "complete"})
-    log("seed complete" + (" (portal users pending metering #151)" if portal_pending else ""))
+        "seed-status": ",".join(
+            (["portal-users-pending-metering-151"] if portal_pending else [])
+            + (["operator-wildcard-pending-metering-170"]
+               if wildcard_pending else [])) or "complete"})
+    log("seed complete"
+        + (" (portal users pending metering #151)" if portal_pending else "")
+        + (" (operator wildcard pending metering #170)"
+           if wildcard_pending else ""))
 
 if __name__ == "__main__":
     main()

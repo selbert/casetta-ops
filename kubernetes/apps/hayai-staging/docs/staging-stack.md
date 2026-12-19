@@ -152,6 +152,18 @@ deploy instead of waiting for the 15-minute repair tick.
 3. Synthetic price plans (1 minor unit/call, labelled staging-only),
    one HMAC instance + licence per tenant (operator instance
    `hayai-staging-saas` is the Hayai deployment's reporter identity).
+   The operator licence then automatically gets the SaaS wildcard
+   tenant-limits entry (`POST /api/v1/admin/licenses/{id}/tenant-limits`
+   with `{"tenantLimits":[{"tenantId":"*"}]}`, prod profile limits
+   per tenant, verified against the effective entry metering
+   returns; idempotent on rerun). Staging metering allowlists only
+   `hayai-staging-operator-prod`
+   (`METERING_LICENSE_WILDCARD_ALLOWED_TENANT_IDS`), and metering
+   startup reconciliation ensures the same wildcard, so no manual
+   licence step exists. Until the metering #170 release is pinned,
+   seed records `operator-wildcard-pending-metering-170` and the
+   repair loop retries; the wildcard is signed into the token at
+   Hayai's next revalidation, no token reinstall.
 4. One API key per tenant through real metering/Authentik
    provisioning (all four `hayai:*` scopes, 365d validity).
 5. Portal admin+viewer users per tenant via the metering admin JSON

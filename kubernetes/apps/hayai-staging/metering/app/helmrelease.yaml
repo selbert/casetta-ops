@@ -85,6 +85,15 @@ spec:
               METERING_PORTAL_VIEWER_GROUP: hayai-customer-viewers
               METERING_AGENT_CUSTOMER_ENABLED: 'true'
               METERING_AGENT_OPERATOR_ENABLED: 'true'
+              # SaaS operator licence wildcard (hayai-metering #170):
+              # only the staging operator tenant may carry the
+              # wildcard tenant-limits entry (prod profile limits per
+              # tenant). Metering startup reconciliation ensures it
+              # automatically; the seed Job also sets it via the admin
+              # API right after issuing the operator licence, so a
+              # fresh seed does not wait for a metering restart.
+              # Inert on metering releases before #170.
+              METERING_LICENSE_WILDCARD_ALLOWED_TENANT_IDS: hayai-staging-operator-prod
               QUARKUS_REST_CSRF_TOKEN_SIGNATURE_KEY:
                 valueFrom:
                   secretKeyRef:

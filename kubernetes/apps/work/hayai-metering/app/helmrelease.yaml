@@ -169,6 +169,21 @@ spec:
               # "false" per surface (app 404; routes stay inert).
               METERING_AGENT_CUSTOMER_ENABLED: "true"
               METERING_AGENT_OPERATOR_ENABLED: "true"
+              # SaaS operator licence wildcard (hayai-metering #170,
+              # hayai #528): only the operator tenant may carry the
+              # wildcard tenant-limits entry (any tenant id, prod
+              # profile limits per tenant). With this allowlist set,
+              # metering startup reconciliation + revalidation ensure
+              # the operator instance's licence carries the wildcard
+              # automatically -- no manual licence/tenant-limits step
+              # and no token reinstall (signed at next revalidation).
+              # Customer licences can never carry a wildcard. Inert
+              # on metering releases before #170 (unknown env);
+              # rollback: remove this env (wildcard issuance and
+              # revalidation then fail closed, existing token keeps
+              # its entries until expiry). Plain tenant id in git,
+              # never a secret.
+              METERING_LICENSE_WILDCARD_ALLOWED_TENANT_IDS: hayai-operator-prod
               QUARKUS_REST_CSRF_TOKEN_SIGNATURE_KEY:
                 valueFrom:
                   secretKeyRef:

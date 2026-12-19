@@ -46,8 +46,17 @@ spec:
           command: ["python3", "/scripts/seed.py"]
           env:
             - {name: PYTHONPATH, value: /scripts}
-          envFrom:
-            - secretRef: {name: hayai-staging-metering-secret}
+            # Least privilege (security audit F5): only the two
+            # metering-secret fields seed.py/common.py read, not
+            # the whole secret (Postgres password, CSRF/assertion
+            # secrets, instance-secret encryption key stay out of
+            # this pod's environment).
+            - name: METERING_ADMIN_TOKEN
+              valueFrom:
+                secretKeyRef: {name: hayai-staging-metering-secret, key: METERING_ADMIN_TOKEN}
+            - name: METERING_AUTHENTIK_API_TOKEN
+              valueFrom:
+                secretKeyRef: {name: hayai-staging-metering-secret, key: METERING_AUTHENTIK_API_TOKEN}
           resources:
             requests: {cpu: 50m, memory: 48Mi}
             limits: {cpu: 100m, memory: 96Mi}

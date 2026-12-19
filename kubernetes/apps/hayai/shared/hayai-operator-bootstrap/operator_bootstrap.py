@@ -25,7 +25,10 @@ Ensures, through metering's in-cluster admin JSON API
             wildcard tenant-limits entry (metering startup
             reconciliation also ensures the wildcard; this job
             sets and verifies it so a fresh licence is complete
-            before Hayai first fetches it)
+            before Hayai first fetches it). An existing active
+            licence for the instance/contract is always reused
+            (looked up in metering, not only in the state
+            Secret), so reruns never issue duplicates
 
 and writes the instance identity Hayai reads via envFrom into
 BOOTSTRAP_IDENTITY_SECRET. Licence id / credential id state lives
@@ -41,7 +44,7 @@ Every step is resumable and idempotent; secrets are never printed.
 Configuration is fail-closed: every BOOTSTRAP_* value must be set
 by the Job env, there are no environment defaults to fall back to.
 """
-import base64, json, os, ssl, time, urllib.error, urllib.request
+import base64, datetime, json, os, ssl, time, urllib.error, urllib.request
 
 # Populated by configure() from BOOTSTRAP_* env in main(); tests
 # call configure() directly. No defaults: a Job missing its env
@@ -272,16 +275,85 @@ def ensure_instance(state):
     }
 
 
+def _valid_until(license_record):
+    """Parsed validUntil, or None when absent/unparseable (such a
+    licence is never reused: fail closed, issue a fresh one)."""
+    raw = license_record.get("validUntil")
+    if not raw:
+        return None
+    try:
+        parsed = datetime.datetime.fromisoformat(
+            str(raw).replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=datetime.timezone.utc)
+    return parsed
+
+
+def _reusable_licenses(records, now):
+    """Active, unexpired licences bound to this operator instance,
+    best first: the one recorded in state, then one already
+    carrying the wildcard entry, then latest validUntil."""
+    t = OPERATOR
+    candidates = []
+    for record in records or []:
+        if not isinstance(record, dict) or not record.get("licenseId"):
+            continue
+        if record.get("tenantId") != t["tenantId"] \
+                or record.get("instanceId") != t["instanceId"] \
+                or record.get("contractId") != t["contractId"]:
+            continue
+        if str(record.get("status", "")).upper() != "ACTIVE":
+            continue
+        valid_until = _valid_until(record)
+        if valid_until is None or valid_until <= now:
+            continue
+        wildcard = any(
+            isinstance(e, dict) and e.get("tenantId") == "*"
+            for e in record.get("tenantLimits") or [])
+        candidates.append((wildcard, valid_until, record))
+    candidates.sort(key=lambda c: (c[0], c[1], c[2]["licenseId"]),
+                    reverse=True)
+    return [record for _, _, record in candidates]
+
+
 def ensure_license(state):
     t = OPERATOR
-    if state.get("licenseId"):
+    # Metering is the licence registry, not the state Secret: a
+    # lost/rotated state Secret, or a licence metering's own
+    # startup reconciliation issued for this instance, must not
+    # make every bootstrap run issue another licence. Reuse the
+    # existing active licence for this instance/contract and
+    # record its id in state; issue only when none exists.
+    status, detail = admin(
+        "GET", f"/api/v1/admin/customers/{t['tenantId']}")
+    if status == 200 and isinstance(detail, dict):
+        reusable = _reusable_licenses(
+            detail.get("licenses"),
+            datetime.datetime.now(datetime.timezone.utc))
+        if reusable:
+            recorded = [r for r in reusable
+                        if r["licenseId"] == state.get("licenseId")]
+            chosen = recorded[0] if recorded else reusable[0]
+            if state.get("licenseId") != chosen["licenseId"]:
+                state["licenseId"] = chosen["licenseId"]
+                put_secret(STATE_SECRET, state)
+            log(f"licence exists: {chosen['licenseId']}")
+            return chosen["licenseId"]
+    elif state.get("licenseId"):
+        # Registry read unavailable: fall back to the recorded
+        # licence rather than issuing a duplicate blindly.
         status, body = admin(
             "GET", f"/api/v1/admin/licenses/{state['licenseId']}")
-        if status == 200 and str(body.get("status", "ACTIVE")).upper() \
-                in ("ACTIVE", "ISSUED"):
+        if status == 200 and str(body.get("status", "")).upper() \
+                == "ACTIVE" and (_valid_until(body) or
+                                  datetime.datetime.min.replace(
+                                      tzinfo=datetime.timezone.utc)) \
+                > datetime.datetime.now(datetime.timezone.utc):
             log(f"licence exists: {state['licenseId']}")
             return state["licenseId"]
-        log(f"licence {state['licenseId']} not active "
+        log(f"licence {state['licenseId']} not reusable "
             f"(HTTP {status}), reissuing")
 
     def issue():

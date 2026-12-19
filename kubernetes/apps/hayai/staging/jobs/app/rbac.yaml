@@ -19,7 +19,7 @@ rules:
     verbs: [create]
   - apiGroups: [""]
     resources: [secrets]
-    resourceNames: [hayai-staging-generated, hayai-staging-license-chain]
+    resourceNames: [hayai-staging-generated]
     verbs: [get, update, patch]
   - apiGroups: [""]
     resources: [configmaps]

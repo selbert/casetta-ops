@@ -13,8 +13,9 @@ spec:
   schedule: "*/15 * * * *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 900
-  successfulJobsHistoryLimit: 3
-  failedJobsHistoryLimit: 3
+  # Keep the job list short: only the latest success/failure.
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
   jobTemplate:
     # Replaced at build time with spec from Job
     # hayai-staging-seed-initial (see kustomization.yaml).

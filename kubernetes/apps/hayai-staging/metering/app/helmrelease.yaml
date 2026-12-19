@@ -65,6 +65,10 @@ spec:
             env:
               TZ: Europe/Zurich
               QUARKUS_SHUTDOWN_TIMEOUT: 50s
+              # OTel SDK off at runtime (no collector): sampler 0 alone
+              # still let the log exporter try localhost:4318. Enterprise
+              # opt-in would set false + sampler + endpoint together.
+              QUARKUS_OTEL_SDK_DISABLED: "true"
               METERING_AUTHENTIK_MODE: http
               # In-cluster service DNS: auth-staging.devtom.ch is LAN-DNS only.
               METERING_AUTHENTIK_BASE_URL: http://authentik-staging-server.hayai-staging.svc.cluster.local:80

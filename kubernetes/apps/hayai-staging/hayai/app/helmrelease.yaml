@@ -124,6 +124,10 @@ spec:
             env:
               TZ: Europe/Zurich
               QUARKUS_SHUTDOWN_TIMEOUT: 50s
+              # OTel SDK off at runtime (no collector): sampler 0 alone
+              # still let the log exporter try localhost:4318. Enterprise
+              # opt-in would set false + sampler + endpoint together.
+              QUARKUS_OTEL_SDK_DISABLED: "true"
               # No QUARKUS_PROFILE override (2026-12-19): staging
               # Hayai runs the default (prod) profile like
               # production. The temporary test profile existed only

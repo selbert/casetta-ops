@@ -8,3 +8,4 @@ resources:
   - ./externalsecret-oidc.yaml
   - ./securitypolicy.yaml
   - ./httproutefilter.yaml
+  - ./externalsecret-metering-instance.yaml

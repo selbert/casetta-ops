@@ -18,6 +18,7 @@ class FakeMetering:
         self.customer = None
         self.instance = None
         self.license = None
+        self.licenses = []
         self.secrets = {}
         self.calls = []
 
@@ -44,16 +45,35 @@ class FakeMetering:
             return 200, {"credentialId": "cred-2",
                          "instanceSecret": "secret-2"}
         if (method, path) == ("POST", "/api/v1/admin/licenses"):
-            self.license = {"licenseId": "lic-1", "status": "ACTIVE",
-                            "tenantLimitEntries": []}
-            return 201, {"licenseId": "lic-1", "token": "discarded"}
-        if method == "GET" and path == "/api/v1/admin/licenses/lic-1":
-            return 200, self.license
+            license_id = f"lic-{len(self.licenses) + 1}"
+            self.license = {
+                "licenseId": license_id, "status": "ACTIVE",
+                "tenantId": body["tenantId"],
+                "instanceId": body["instanceId"],
+                "contractId": body["contractId"],
+                "validUntil": "2999-12-19T00:00:00Z",
+                "tenantLimits": [], "tenantLimitEntries": []}
+            self.licenses.append(self.license)
+            return 201, {"licenseId": license_id, "token": "discarded"}
+        if method == "GET" and path.startswith("/api/v1/admin/customers/"):
+            return 200, {"customer": self.customer,
+                         "licenses": list(self.licenses)}
+        if method == "GET" and path.startswith("/api/v1/admin/licenses/"):
+            license_id = path.rsplit("/", 1)[1]
+            for record in self.licenses:
+                if record["licenseId"] == license_id:
+                    return 200, record
+            return 404, {"code": "LICENSE_NOT_FOUND"}
         if method == "POST" and path.endswith("/tenant-limits"):
             entries = [{"tenantId": "*", "limits": b.WILDCARD_LIMITS},
                        {"tenantId": b.OPERATOR["tenantId"],
                         "limits": b.WILDCARD_LIMITS}]
-            self.license["tenantLimitEntries"] = entries
+            license_id = path.split("/")[-2]
+            for record in self.licenses:
+                if record["licenseId"] == license_id:
+                    record["tenantLimitEntries"] = entries
+                    record["tenantLimits"] = entries
+                    self.license = record
             return 200, {"tenantLimits": entries}
         raise AssertionError(f"unexpected admin call {method} {path}")
 
@@ -142,6 +162,52 @@ class BootstrapTest(unittest.TestCase):
         self.assertEqual(identity["APP_METERING_CREDENTIAL_ID"], "cred-2")
         self.assertEqual(identity["APP_METERING_INSTANCE_SECRET"],
                          "secret-2")
+        # The licence is rediscovered in metering, not reissued.
+        self.assertEqual(len(self.fake.licenses), 1)
+        self.assertEqual(
+            self.fake.secrets[b.STATE_SECRET]["licenseId"], "lic-1")
+
+    def test_existing_licence_reused_without_state(self):
+        # Metering reconciliation (or an earlier bootstrap whose
+        # state Secret was lost) already issued the licence.
+        self.fake.licenses.append({
+            "licenseId": "operator-auto-hayai-saas", "status": "ACTIVE",
+            "tenantId": "hayai-operator-prod",
+            "instanceId": "hayai-saas",
+            "contractId": "hayai-operator-contract",
+            "validUntil": "2999-12-19T00:00:00Z",
+            "tenantLimits": [{"tenantId": "*",
+                              "limits": b.WILDCARD_LIMITS}],
+            "tenantLimitEntries": [{"tenantId": "*",
+                                    "limits": b.WILDCARD_LIMITS}]})
+        b.main()
+        paths = [p for _, p in self.fake.calls]
+        self.assertNotIn("/api/v1/admin/licenses", paths)
+        self.assertEqual(
+            self.fake.secrets[b.STATE_SECRET]["licenseId"],
+            "operator-auto-hayai-saas")
+
+    def test_duplicates_converge_on_wildcard_licence(self):
+        b.main()
+        duplicate = dict(self.fake.license, licenseId="lic-duplicate",
+                         tenantLimits=[], tenantLimitEntries=[])
+        self.fake.licenses.append(duplicate)
+        self.fake.secrets.clear()
+        self.fake.calls.clear()
+        b.main()
+        paths = [p for _, p in self.fake.calls]
+        self.assertNotIn("/api/v1/admin/licenses", paths)
+        self.assertEqual(
+            self.fake.secrets[b.STATE_SECRET]["licenseId"], "lic-1")
+
+    def test_expired_or_disabled_licence_not_reused(self):
+        b.main()
+        self.fake.license["validUntil"] = "2020-01-01T00:00:00Z"
+        b.main()
+        self.assertEqual(len(self.fake.licenses), 2)
+        self.fake.licenses[-1]["status"] = "DISABLED"
+        b.main()
+        self.assertEqual(len(self.fake.licenses), 3)
 
     def test_archived_customer_is_restored(self):
         b.main()

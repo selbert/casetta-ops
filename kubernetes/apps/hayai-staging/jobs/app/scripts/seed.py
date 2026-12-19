@@ -107,16 +107,21 @@ def save_state(gen, state):
     # in state or the generated Secret, so Hayai validates
     # licences against the production root hardcoded in the
     # application, never against the staging chain.
+    # Same for the metering switch: metering is always on in
+    # Hayai 3.14.1 and a leftover APP_METERING_ENABLED refuses
+    # startup, so strip any an older seed stored.
     for entry in state.values():
         if isinstance(entry, dict):
             entry.pop("licenseToken", None)
             entry.pop("APP_METERING_TENANT_ID", None)
             entry.pop("APP_METERING_LICENSE_ROOT_PUBLIC_KEY", None)
+            entry.pop("APP_METERING_ENABLED", None)
     op = state.get(OPERATOR["tenantId"], {})
     gen = dict(gen)
     gen.pop("APP_METERING_LICENSE_TOKEN", None)
     gen.pop("APP_METERING_TENANT_ID", None)
     gen.pop("APP_METERING_LICENSE_ROOT_PUBLIC_KEY", None)
+    gen.pop("APP_METERING_ENABLED", None)
     gen["STAGING_SEED_STATE"] = json.dumps(state)
     if op.get("credentialId") and op.get("instanceSecret"):
         # Hayai SaaS instance identity. Explicit env in the
@@ -135,7 +140,6 @@ def save_state(gen, state):
         # licence (by instance, operator wildcard) covers them all.
         # Instance/contract/credential stay as before.
         gen.update({
-            "APP_METERING_ENABLED": "true",
             "APP_METERING_INSTANCE_ID": OPERATOR["instanceId"],
             "APP_METERING_CONTRACT_ID": OPERATOR["contractId"],
             "APP_METERING_AUTH_MODE": "HMAC_SECRET",

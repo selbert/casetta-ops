@@ -39,9 +39,20 @@ spec:
               command: ["python3", "/scripts/smoke.py"]
               env:
                 - {name: PYTHONPATH, value: /scripts}
-              envFrom:
-                - secretRef: {name: hayai-staging-metering-secret}
-                - secretRef: {name: hayai-staging-generated, optional: true}
+                # Least privilege (security audit F5): only the
+                # fields smoke.py/common.py read, not the whole
+                # metering/generated secrets. The generated keys
+                # stay optional so the pod still starts (and fails
+                # its visible check) before the first seed.
+                - name: METERING_ADMIN_TOKEN
+                  valueFrom:
+                    secretKeyRef: {name: hayai-staging-metering-secret, key: METERING_ADMIN_TOKEN}
+                - name: STAGING_API_KEY_01_USERNAME
+                  valueFrom:
+                    secretKeyRef: {name: hayai-staging-generated, key: STAGING_API_KEY_01_USERNAME, optional: true}
+                - name: STAGING_API_KEY_01_SECRET
+                  valueFrom:
+                    secretKeyRef: {name: hayai-staging-generated, key: STAGING_API_KEY_01_SECRET, optional: true}
               resources:
                 requests: {cpu: 50m, memory: 48Mi}
                 limits: {cpu: 100m, memory: 96Mi}

@@ -605,6 +605,10 @@ spec:
                   type: Exact
                   value: /api/v1/licenses/revalidate
                 method: POST
+              - path:
+                  type: Exact
+                  value: /api/v1/licenses/fetch
+                method: POST
               filters:
               - type: RequestHeaderModifier
                 requestHeaderModifier:

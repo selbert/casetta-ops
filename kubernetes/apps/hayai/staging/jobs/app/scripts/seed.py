@@ -35,7 +35,7 @@ The operator customer/instance/licence/wildcard/identity Secret
 are NOT seeded here any more (Thomas, 2026-12-19): the shared
 operator-bootstrap Job (apps/hayai/shared/hayai-operator-bootstrap, the
 same Job production runs) owns them in both environments. This
-seed keeps only staging synthetic extras: licence chain, 10
+seed keeps only staging synthetic extras: 10
 synthetic tenants, labelled synthetic price plans (operator
 included), API keys, portal users, generated Secret/ConfigMap.
 Seed waits for the operator tenant the bootstrap creates before
@@ -46,51 +46,6 @@ sys.path.insert(0, "/scripts")
 from common import *
 
 SCOPES = ["hayai:detect", "hayai:validate", "hayai:parse", "hayai:convert"]
-
-def ensure_license_chain():
-    existing = get_secret("hayai-staging-license-chain")
-    if existing and existing.get("METERING_LICENSE_INTERMEDIATE_CERTIFICATE"):
-        try:
-            canon = base64.urlsafe_b64decode(
-                existing["METERING_LICENSE_INTERMEDIATE_CERTIFICATE"].split(".")[0] + "==").decode()
-            not_after = datetime.datetime.fromisoformat(canon.split("|")[-1].replace("Z", "+00:00"))
-            if not_after > datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(days=14):
-                log(f"license chain: reusing intermediate expiring {not_after.isoformat()}")
-                return existing
-            log("license chain: intermediate near expiry, regenerating")
-        except Exception as e:
-            log(f"license chain: existing secret unreadable ({e}), regenerating")
-    # Ephemeral staging root: generated here, signs the intermediate,
-    # never persisted. Only the intermediate private key, its
-    # certificate and the root PUBLIC key are stored, and only
-    # staging metering consumes them (optional envFrom). Interim
-    # only: this chain cannot validate against the production
-    # root hardcoded in Hayai, and Hayai is deliberately NOT
-    # given this root as an override any more, so licences
-    # staging metering mints are not trusted by Hayai. Staging
-    # metering must never hold the production intermediate --
-    # that would let it mint licences Hayai trusts. The trusted
-    # staging licence comes from production metering instead
-    # (see module docstring / staging-stack.md).
-    now = datetime.datetime.now(datetime.timezone.utc).replace(microsecond=0)
-    not_before, not_after = now - datetime.timedelta(hours=1), now + datetime.timedelta(days=90)
-    fmt = lambda d: d.strftime("%Y-%m-%dT%H:%M:%SZ")
-    key_id = "staging-intermediate-" + now.strftime("%Y%m%d")
-    root_seed, inter_seed = os.urandom(32), os.urandom(32)
-    root_pub, inter_pub = ed25519_public(root_seed), ed25519_public(inter_seed)
-    canon = (f"intermediate|1|{key_id}|Ed25519|{b64url(bytes.fromhex('302a300506032b6570032100') + inter_pub)}"
-             f"|{fmt(not_before)}|{fmt(not_after)}")
-    cert = b64url(canon.encode()) + "." + b64url(ed25519_sign(root_seed, canon.encode()))
-    data = {"METERING_LICENSE_INTERMEDIATE_KEY": pkcs8_b64(inter_seed),
-            "METERING_LICENSE_INTERMEDIATE_CERTIFICATE": cert,
-            "METERING_LICENSE_ROOT_PUBLIC_KEY": spki_b64(root_pub),
-            "STAGING_LICENSE_ROOT_PUBLIC_KEY": spki_b64(root_pub),
-            "STAGING_LICENSE_INTERMEDIATE_KEY_ID": key_id,
-            "STAGING_LICENSE_INTERMEDIATE_NOT_AFTER": fmt(not_after)}
-    put_secret("hayai-staging-license-chain", data)
-    log(f"license chain: generated staging intermediate {key_id} until {fmt(not_after)} "
-        "(ephemeral root discarded)")
-    return data
 
 def load_state():
     gen = get_secret("hayai-staging-generated") or {}
@@ -427,7 +382,6 @@ def ensure_recovery_stage():
              timeout_s=600)
 
 def main():
-    ensure_license_chain()
     wait_for("metering health", lambda: (http("GET", METERING + "/q/health/ready")[0] == 200, "health"),
              timeout_s=600)
     ensure_recovery_stage()

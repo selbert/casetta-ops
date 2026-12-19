@@ -38,7 +38,7 @@ spec:
       # Same pinned version as production. Authentik forbids major
       # version skips; upgrade staging first, one major at a time,
       # manually. Renovate automerge stays disabled for Authentik.
-      version: 2026.11.0
+      version: 2026.11.1
       sourceRef: {kind: HelmRepository, name: authentik-staging}
   values:
     # Two blueprints, both auto-instantiated: the separate Hayai

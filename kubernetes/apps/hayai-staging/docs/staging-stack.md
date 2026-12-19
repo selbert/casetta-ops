@@ -20,8 +20,15 @@ hand-copying client IDs or generated secrets.
 | Grafana | existing internal Grafana | dashboard UID `hayai-staging`, queries scoped `namespace="hayai-staging"` |
 
 Flux order: `authentik-staging` -> `hayai-staging-metering` ->
-`hayai-staging-hayai` -> `hayai-staging-dashboard` +
-`hayai-staging-jobs`, with health checks on HelmReleases/deployments.
+`hayai-staging-hayai` + `hayai-staging-jobs` ->
+`hayai-staging-dashboard`, with health checks on
+HelmReleases/deployments. Jobs deliberately do not depend on
+Hayai being ready: the seed writes the generated Secret Hayai
+reads, so a seed fix may be what a new Hayai image needs to
+start; depending on Hayai deadlocked exactly that on
+2026-12-19 (seed stripping `APP_METERING_ENABLED` for Hayai
+3.14.1 never applied because the new pod refused the stale
+env and Hayai never became ready).
 Production manifests and rendering are untouched; every file in this
 stack lives under `kubernetes/apps/hayai-staging/**`.
 

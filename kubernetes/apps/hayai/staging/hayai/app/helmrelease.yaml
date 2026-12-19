@@ -120,7 +120,7 @@ spec:
           app:
             image:
               repository: ghcr.io/selbert/hayai
-              tag: native-v3.14.1@sha256:c9c29f7e993621177e4a774245ecb01a4ce846bb6b333c9125e7e6c8554288dd
+              tag: native-v3.15.0@sha256:7b4311011388b0feaec2b9cf2a286c461482592b7b73fec570ecf89c579bd32e
             env:
               TZ: Europe/Zurich
               QUARKUS_SHUTDOWN_TIMEOUT: 50s
@@ -142,7 +142,6 @@ spec:
               # (maxUnavailable: 0); the seed Job reruns on deploy
               # (scripts ConfigMap hash) and Reloader then restarts
               # Hayai without the key, so this self-heals.
-              APP_TENANCY_MODE: enforce
               APP_TENANCY_TENANT_IDS: hayai-staging-operator-prod,staging-operator-test,staging-customer-test,staging-tenant-01-prod,staging-tenant-02-prod,staging-tenant-03-prod,staging-tenant-04-prod,staging-tenant-05-prod,staging-tenant-06-prod,staging-tenant-07-prod,staging-tenant-08-prod,staging-tenant-09-prod,staging-tenant-10-prod
               # Staging-only load-test quotas (hayai#507): synthetic
               # tenants get effectively non-limiting per-tenant

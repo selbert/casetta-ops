@@ -4,8 +4,13 @@ Runs immediately on deploy as Job hayai-staging-seed-initial, then
 every 15 minutes as CronJob hayai-staging-seed so it self-heals
 after dependencies land (staging Authentik blueprint #510,
 metering portal-user API #151) and after a reset. Every step is
-resumable: state that metering returns exactly once (instance secrets, API-key secrets, licence tokens) is stored
-incrementally in the generated Secret, never printed.
+resumable: state that metering returns exactly once (instance
+secrets, API-key secrets) is stored incrementally in the generated
+Secret, never printed. Licence tokens are deliberately NOT stored
+or handed to Hayai (Thomas, 2026-12-19): Hayai fetches its licence
+from metering at startup with its instance credential; an offline
+licence env/file is optional and staging does not use one. Until
+the fetch succeeds Hayai runs degraded at 1 request/minute.
 
 Order: licence chain -> customers -> price plans -> instances ->
 licences -> operator wildcard tenant-limits -> API keys -> portal
@@ -64,13 +69,25 @@ def load_state():
         return gen, {}
 
 def save_state(gen, state, chain):
+    # Licence tokens are never persisted (see module docstring):
+    # strip any token an older seed stored in state, and drop a
+    # stale APP_METERING_LICENSE_TOKEN key from the generated
+    # Secret so Hayai cannot pick up a licence from its env.
+    for entry in state.values():
+        if isinstance(entry, dict):
+            entry.pop("licenseToken", None)
     op = state.get(OPERATOR["tenantId"], {})
     gen = dict(gen)
+    gen.pop("APP_METERING_LICENSE_TOKEN", None)
     gen["STAGING_SEED_STATE"] = json.dumps(state)
-    if op.get("credentialId") and op.get("licenseToken"):
+    if op.get("credentialId") and op.get("instanceSecret"):
         # Hayai SaaS instance identity (operator tenant). Explicit env
         # in the HelmRelease carries central-url/expected binding;
         # these generated values complete the reporter configuration.
+        # No licence token: Hayai fetches its licence at startup
+        # with this instance credential (degraded 1/min until then).
+        # The root public key stays: it is the trust anchor Hayai
+        # validates the fetched licence against in staging.
         gen.update({
             "APP_METERING_ENABLED": "true",
             "APP_METERING_TENANT_ID": OPERATOR["tenantId"],
@@ -79,7 +96,6 @@ def save_state(gen, state, chain):
             "APP_METERING_AUTH_MODE": "HMAC_SECRET",
             "APP_METERING_CREDENTIAL_ID": op["credentialId"],
             "APP_METERING_INSTANCE_SECRET": op["instanceSecret"],
-            "APP_METERING_LICENSE_TOKEN": op["licenseToken"],
             "APP_METERING_LICENSE_ROOT_PUBLIC_KEY": chain["STAGING_LICENSE_ROOT_PUBLIC_KEY"]})
     for i, t in enumerate(TENANTS[1:], 1):
         s = state.get(t["tenantId"], {})
@@ -176,7 +192,7 @@ def ensure_instance(t, state):
 
 def ensure_license(t, state):
     s = state.setdefault(t["tenantId"], {})
-    if s.get("licenseId") and s.get("licenseToken"):
+    if s.get("licenseId"):
         status, _, body = admin("GET", f"/api/v1/admin/licenses/{s['licenseId']}")
         if status == 200 and str(body.get("status", "ACTIVE")).upper() in ("ACTIVE", "ISSUED"):
             return
@@ -192,7 +208,8 @@ def ensure_license(t, state):
     # wait_for returns only the payload (status, body), not (ok, payload).
     status, body = wait_for(f"license issue {t['instanceId']}", issue, timeout_s=600)
     s["licenseId"] = body.get("licenseId") or body.get("id")
-    s["licenseToken"] = body["token"]
+    # body["token"] is intentionally discarded: the licence lives
+    # in metering and Hayai fetches it with its instance credential.
     log(f"license issued: {t['instanceId']} {s['licenseId']}")
 
 # Prod environment profile limits metering signs for the wildcard
@@ -214,8 +231,9 @@ def ensure_operator_wildcard(state):
     (404) or the allowlist env has not rolled out yet (422
     LICENSE_WILDCARD_NOT_ALLOWED); metering startup reconciliation
     also ensures the wildcard once that release is pinned. The
-    wildcard is signed into the token at Hayai's next
-    revalidation, so no token reinstall is needed.
+    wildcard is signed into the licence Hayai fetches (startup /
+    revalidation), so no token reinstall is needed -- there is no
+    installed token.
     """
     license_id = state.get(OPERATOR["tenantId"], {}).get("licenseId")
     if not license_id:

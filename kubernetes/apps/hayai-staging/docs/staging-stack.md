@@ -142,6 +142,8 @@ deploy instead of waiting for the 15-minute repair tick.
    Metering consumes it via optional envFrom (Reloader restarts it);
    staging Hayai trusts the staging root via
    `APP_METERING_LICENSE_ROOT_PUBLIC_KEY` in the generated Secret.
+   That root public key is only the trust anchor for validating a
+   licence; it is not a licence itself.
    The chain cannot cross-validate with production in either
    direction. No production key material is copied or referenced.
 2. Customers: operator tenant `hayai-staging-operator-prod`
@@ -162,8 +164,23 @@ deploy instead of waiting for the 15-minute repair tick.
    startup reconciliation ensures the same wildcard, so no manual
    licence step exists. Until the metering #170 release is pinned,
    seed records `operator-wildcard-pending-metering-170` and the
-   repair loop retries; the wildcard is signed into the token at
-   Hayai's next revalidation, no token reinstall.
+   repair loop retries; the wildcard is signed into the licence
+   Hayai fetches, no token reinstall.
+   **Licence delivery (Thomas, 2026-12-19): no licence token is a
+   required secret any more.** Seed issues the licences in metering
+   (operator wildcard included, as above) but writes no licence
+   token into the Hayai generated Secret or seed state, and staging
+   sets no offline licence env/file. Hayai fetches its licence from
+   metering at startup using its instance credential
+   (`APP_METERING_CREDENTIAL_ID` / `APP_METERING_INSTANCE_SECRET`
+   from the generated Secret); an offline licence env/file remains
+   an optional alternative for deployments that cannot reach
+   metering, unused in staging. Until the startup fetch succeeds
+   Hayai runs **degraded at 1 request/minute**, then lifts to the
+   licence limits once the fetched licence validates against the
+   staging root public key. A stale `APP_METERING_LICENSE_TOKEN`
+   left by an older seed is stripped from the generated Secret on
+   the next seed run.
 4. One API key per tenant through real metering/Authentik
    provisioning (all four `hayai:*` scopes, 365d validity).
 5. Portal admin+viewer users per tenant via the metering admin JSON
@@ -173,7 +190,10 @@ deploy instead of waiting for the 15-minute repair tick.
    and smoke gates on it). One recovery email (tenant-01 admin)
    proves the Mailpit path without flooding the sink.
 6. Generated state: Secret `hayai-staging-generated` (Hayai reporter
-   env, per-tenant API-key username/secret for smoke/k6, seed state)
+   env -- instance credential and staging licence root public key,
+   deliberately **no** `APP_METERING_LICENSE_TOKEN`; Hayai fetches
+   its licence at startup, degraded 1/min until fetched -- plus
+   per-tenant API-key username/secret for smoke/k6 and seed state)
    and ConfigMap `hayai-staging-generated` (non-secret tenant/
    instance/contract IDs + seed status). Secrets never leave the
    cluster, never appear in logs/Git/issues.
@@ -196,6 +216,14 @@ rejection, formats + agent instructions, a billable conversion
 outcome, usage visible in staging metering invoice-data, and the
 portal recovery message captured in Mailpit. Any failure exits
 non-zero and is visible as a failed Job; there is no manual checklist.
+Licence expectation for smoke: it must not assume a licence token
+in Hayai's env/Secret. The billable conversion is expected to pass
+once Hayai has fetched its licence with the instance credential;
+if smoke runs in the window right after a Hayai start where the
+fetch has not completed yet, Hayai is degraded to 1 request/minute,
+so a rate-limited (429) conversion in that window is the degraded
+mode working as designed, not a licence failure -- smoke should
+retry/wait for the fetch rather than gate on a token being present.
 
 ## Reset (suspended Job `hayai-staging-reset`)
 

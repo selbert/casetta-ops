@@ -6,7 +6,7 @@ metering usage visibility, licence chain mode, Mailpit capture and
 the agent surface. Fails (non-zero) on the first broken gate; the
 CronJob schedule is the retry. No secret/token values are printed.
 """
-import base64, datetime, json, os, sys
+import base64, datetime, json, os, sys, urllib.parse
 sys.path.insert(0, "/scripts")
 from common import *
 
@@ -22,10 +22,17 @@ def main():
     # urllib sends no Accept header, so it answers 401/403 instead
     # of the login redirect a browser gets.
     browser = {"Accept": "text/html"}
-    s, h, _ = http("GET", APP + "/", headers=browser)
-    check("app login redirect", s in (301, 302, 303) and "auth-staging.devtom.ch" in h.get("Location", ""), f"HTTP {s}")
-    s, h, _ = http("GET", ADMIN_HOST + "/", headers=browser)
-    check("admin login redirect", s in (301, 302, 303) and "auth-staging.devtom.ch" in h.get("Location", ""), f"HTTP {s}")
+    def login_redirect(name, url):
+        s, h, _ = http("GET", url, headers=browser)
+        # Envoy sends lowercase header names; dict(headers) keeps the
+        # wire case, so look Location up case-insensitively.
+        loc = next((v for k, v in h.items() if k.lower() == "location"), "")
+        parts = urllib.parse.urlsplit(loc)
+        check(name, s in (301, 302, 303)
+              and parts.hostname == "auth-staging.devtom.ch",
+              f"HTTP {s} -> {parts.hostname or '-'}{parts.path}")
+    login_redirect("app login redirect", APP + "/")
+    login_redirect("admin login redirect", ADMIN_HOST + "/")
     s, _, _ = http("GET", PORTAL + "/")
     check("portal public root", s == 200, f"HTTP {s}")
     s, _, _ = http("GET", PORTAL + "/portal")

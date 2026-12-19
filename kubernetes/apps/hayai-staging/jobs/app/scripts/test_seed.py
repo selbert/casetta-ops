@@ -128,7 +128,15 @@ class SaveStateTest(unittest.TestCase):
         gen = {"APP_METERING_LICENSE_TOKEN": "stale-tok",
                "APP_METERING_TENANT_ID": seed.OPERATOR["tenantId"],
                "APP_METERING_LICENSE_ROOT_PUBLIC_KEY": "stale-root",
-               "APP_METERING_ENABLED": "true"}
+               "APP_METERING_ENABLED": "true",
+               # Stale operator identity from before the shared
+               # operator-bootstrap Job owned it: stripped so it
+               # cannot shadow hayai-metering-instance-secret.
+               "APP_METERING_INSTANCE_ID": seed.OPERATOR["instanceId"],
+               "APP_METERING_CONTRACT_ID": seed.OPERATOR["contractId"],
+               "APP_METERING_AUTH_MODE": "HMAC_SECRET",
+               "APP_METERING_CREDENTIAL_ID": "cred-1",
+               "APP_METERING_INSTANCE_SECRET": "sec-1"}
         with mock.patch.object(
                 seed, "put_secret",
                 lambda name, data: written.update({name: data})):
@@ -138,12 +146,11 @@ class SaveStateTest(unittest.TestCase):
         self.assertNotIn("APP_METERING_TENANT_ID", data)
         self.assertNotIn("APP_METERING_LICENSE_ROOT_PUBLIC_KEY", data)
         self.assertNotIn("APP_METERING_ENABLED", data)
-        self.assertEqual(data["APP_METERING_INSTANCE_ID"],
-                         seed.OPERATOR["instanceId"])
-        self.assertEqual(data["APP_METERING_CONTRACT_ID"],
-                         seed.OPERATOR["contractId"])
-        self.assertEqual(data["APP_METERING_CREDENTIAL_ID"], "cred-1")
-        self.assertEqual(data["APP_METERING_INSTANCE_SECRET"], "sec-1")
+        for key in ("APP_METERING_INSTANCE_ID",
+                    "APP_METERING_CONTRACT_ID", "APP_METERING_AUTH_MODE",
+                    "APP_METERING_CREDENTIAL_ID",
+                    "APP_METERING_INSTANCE_SECRET"):
+            self.assertNotIn(key, data)
         saved = json.loads(data["STAGING_SEED_STATE"])
         self.assertNotIn(
             "licenseToken", saved[seed.OPERATOR["tenantId"]])
@@ -214,61 +221,6 @@ class EnsureRecoveryStageTest(unittest.TestCase):
         self.assertEqual([c[0] for c in calls], ["GET"])
 
 
-
-class EnsureOperatorWildcardTest(unittest.TestCase):
-    def run_wildcard(self, responses):
-        calls = []
-
-        def fake_admin(method, path, body=None):
-            calls.append((method, path, body))
-            return responses.pop(0)
-
-        state = {seed.OPERATOR["tenantId"]: {"licenseId": "lic-op"}}
-        with mock.patch.object(seed, "admin", fake_admin):
-            result = seed.ensure_operator_wildcard(state)
-        return result, calls
-
-    def test_already_set_is_idempotent_no_post(self):
-        result, calls = self.run_wildcard([
-            (200, {}, {"tenantLimitEntries": [
-                {"tenantId": "*", "limits": None},
-                {"tenantId": seed.OPERATOR["tenantId"], "limits": None}]})])
-        self.assertTrue(result)
-        self.assertEqual([c[0] for c in calls], ["GET"])
-
-    def test_sets_wildcard_and_verifies_prod_profile_limits(self):
-        result, calls = self.run_wildcard([
-            (200, {}, {"tenantLimitEntries": []}),
-            (200, {}, {"tenantLimits": [
-                {"tenantId": "*", "limits": seed.OPERATOR_WILDCARD_LIMITS},
-                {"tenantId": seed.OPERATOR["tenantId"],
-                 "limits": seed.OPERATOR_WILDCARD_LIMITS}]})])
-        self.assertTrue(result)
-        self.assertEqual(calls[1], (
-            "POST", "/api/v1/admin/licenses/lic-op/tenant-limits",
-            {"tenantLimits": [{"tenantId": "*"}]}))
-
-    def test_old_metering_image_is_pending_not_failure(self):
-        # Pinned metering predates #170: tenant-limits API 404s and
-        # the repair loop retries after the release pin lands.
-        result, _ = self.run_wildcard([
-            (200, {}, {}),
-            (404, {}, {"code": "NOT_FOUND"})])
-        self.assertFalse(result)
-
-    def test_allowlist_not_rolled_out_is_pending(self):
-        result, _ = self.run_wildcard([
-            (200, {}, {"tenantLimitEntries": []}),
-            (422, {}, {"code": "LICENSE_WILDCARD_NOT_ALLOWED"})])
-        self.assertFalse(result)
-
-    def test_wrong_effective_limits_fail_closed(self):
-        with self.assertRaises(RuntimeError):
-            self.run_wildcard([
-                (200, {}, {"tenantLimitEntries": []}),
-                (200, {}, {"tenantLimits": [
-                    {"tenantId": "*",
-                     "limits": {"requestsPerMinute": 999999}}]})])
 
 if __name__ == "__main__":
     unittest.main()

@@ -31,9 +31,15 @@ gateway-asserted tenant of each request). The licence is still
 fetched by instance, and its operator wildcard tenant-limits
 entry covers every header tenant.
 
-Order: licence chain -> customers -> price plans -> instances ->
-licences -> operator wildcard tenant-limits -> API keys -> portal
-users -> generated Secret/ConfigMap.
+The operator customer/instance/licence/wildcard/identity Secret
+are NOT seeded here any more (Thomas, 2026-12-19): the shared
+operator-bootstrap Job (components/hayai-operator-bootstrap, the
+same Job production runs) owns them in both environments. This
+seed keeps only staging synthetic extras: licence chain, 10
+synthetic tenants, labelled synthetic price plans (operator
+included), API keys, portal users, generated Secret/ConfigMap.
+Seed waits for the operator tenant the bootstrap creates before
+adding the operator price plan/API key.
 """
 import base64, datetime, json, os, sys, time
 sys.path.insert(0, "/scripts")
@@ -116,35 +122,21 @@ def save_state(gen, state):
             entry.pop("APP_METERING_TENANT_ID", None)
             entry.pop("APP_METERING_LICENSE_ROOT_PUBLIC_KEY", None)
             entry.pop("APP_METERING_ENABLED", None)
-    op = state.get(OPERATOR["tenantId"], {})
     gen = dict(gen)
     gen.pop("APP_METERING_LICENSE_TOKEN", None)
     gen.pop("APP_METERING_TENANT_ID", None)
     gen.pop("APP_METERING_LICENSE_ROOT_PUBLIC_KEY", None)
     gen.pop("APP_METERING_ENABLED", None)
+    # Operator identity is owned by the shared operator-bootstrap
+    # Job now (hayai-metering-instance-secret, Hayai envFrom):
+    # strip any identity an older seed wrote into the generated
+    # Secret so a stale credential cannot shadow the bootstrap
+    # Secret after a rotation.
+    for key in ("APP_METERING_INSTANCE_ID", "APP_METERING_CONTRACT_ID",
+                "APP_METERING_AUTH_MODE", "APP_METERING_CREDENTIAL_ID",
+                "APP_METERING_INSTANCE_SECRET"):
+        gen.pop(key, None)
     gen["STAGING_SEED_STATE"] = json.dumps(state)
-    if op.get("credentialId") and op.get("instanceSecret"):
-        # Hayai SaaS instance identity. Explicit env in the
-        # HelmRelease carries central-url/expected binding; these
-        # generated values complete the reporter configuration.
-        # No licence token: Hayai fetches its licence at startup
-        # with this instance credential (degraded 1/min until then).
-        # No root override either: Hayai validates against the
-        # production root hardcoded in the application, so the
-        # staging-chain licence it currently fetches does not
-        # validate and it stays degraded until a
-        # production-issued staging licence is delivered (see
-        # module docstring / staging-stack.md).
-        # No fixed tenant either: APP_METERING_TENANT_ID is omitted
-        # so usage is attributed per header tenant; the fetched
-        # licence (by instance, operator wildcard) covers them all.
-        # Instance/contract/credential stay as before.
-        gen.update({
-            "APP_METERING_INSTANCE_ID": OPERATOR["instanceId"],
-            "APP_METERING_CONTRACT_ID": OPERATOR["contractId"],
-            "APP_METERING_AUTH_MODE": "HMAC_SECRET",
-            "APP_METERING_CREDENTIAL_ID": op["credentialId"],
-            "APP_METERING_INSTANCE_SECRET": op["instanceSecret"]})
     for i, t in enumerate(TENANTS[1:], 1):
         s = state.get(t["tenantId"], {})
         if s.get("apiKeyUsername"):
@@ -260,70 +252,6 @@ def ensure_license(t, state):
     # in metering and Hayai fetches it with its instance credential.
     log(f"license issued: {t['instanceId']} {s['licenseId']}")
 
-# Prod environment profile limits metering signs for the wildcard
-# entry (operator tenant is prod-profile): 120/min, 4 concurrent,
-# 64 MiB/min, 32 MiB payload, applied per tenant.
-OPERATOR_WILDCARD_LIMITS = {"requestsPerMinute": 120, "maxConcurrent": 4,
-                            "bytesPerMinute": 67108864,
-                            "maxPayloadBytes": 33554432}
-
-def ensure_operator_wildcard(state):
-    """SaaS operator licence wildcard, automatically (metering #170).
-
-    Idempotent: a licence already carrying the wildcard entry is
-    left untouched. Otherwise POST tenant-limits with only the
-    wildcard entry (limits null = derive from the operator prod
-    profile) and verify the effective entry metering returns.
-    Returns False (pending, retried by the 15-minute repair loop)
-    while the pinned metering image predates the tenant-limits API
-    (404) or the allowlist env has not rolled out yet (422
-    LICENSE_WILDCARD_NOT_ALLOWED); metering startup reconciliation
-    also ensures the wildcard once that release is pinned. The
-    wildcard is signed into the licence Hayai fetches (startup /
-    revalidation), so no token reinstall is needed -- there is no
-    installed token.
-    """
-    license_id = state.get(OPERATOR["tenantId"], {}).get("licenseId")
-    if not license_id:
-        raise RuntimeError("operator wildcard: no operator licence in seed state")
-    status, _, body = admin("GET", f"/api/v1/admin/licenses/{license_id}")
-    if status == 200 and isinstance(body, dict):
-        entries = body.get("tenantLimitEntries") or []
-        if any(isinstance(e, dict) and e.get("tenantId") == "*"
-               for e in entries):
-            log(f"operator licence wildcard already set: {license_id}")
-            return True
-    status, _, body = admin(
-        "POST", f"/api/v1/admin/licenses/{license_id}/tenant-limits",
-        {"tenantLimits": [{"tenantId": "*"}]})
-    code = body.get("code") if isinstance(body, dict) else None
-    if status == 404:
-        log("operator licence wildcard: metering tenant-limits API "
-            "not in pinned image yet (pending metering #170)")
-        return False
-    if status == 422 and code == "LICENSE_WILDCARD_NOT_ALLOWED":
-        log("operator licence wildcard: allowlist env not rolled "
-            "out to metering yet (pending)")
-        return False
-    if status != 200 or not isinstance(body, dict):
-        raise RuntimeError(
-            f"operator licence wildcard {license_id}: HTTP {status} {code}")
-    entries = body.get("tenantLimits") or []
-    wildcard = [e for e in entries
-                if isinstance(e, dict) and e.get("tenantId") == "*"]
-    primary = [e for e in entries
-               if isinstance(e, dict)
-               and e.get("tenantId") == OPERATOR["tenantId"]]
-    if len(wildcard) != 1 or not primary \
-            or wildcard[0].get("limits") != OPERATOR_WILDCARD_LIMITS:
-        raise RuntimeError(
-            f"operator licence wildcard {license_id}: effective "
-            f"tenantLimits {entries} do not carry the prod-profile "
-            f"wildcard {OPERATOR_WILDCARD_LIMITS} plus the operator entry")
-    log(f"operator licence wildcard set: {license_id} "
-        "(prod profile limits per tenant)")
-    return True
-
 def ensure_api_key(t, state):
     s = state.setdefault(t["tenantId"], {})
     if s.get("apiKeyUsername") and s.get("apiKeySecret"):
@@ -385,6 +313,36 @@ def ensure_portal_users(t, state):
         log(f"portal recovery email for tenant-01 admin: HTTP {status}")
     log(f"portal users ready: {t['tenantId']}")
     return True
+
+def ensure_operator_extras(state):
+    """Synthetic extras on the operator tenant the shared
+    operator-bootstrap Job owns: labelled synthetic price plan +
+    API key. Waits for the bootstrap to create the tenant (both
+    Jobs start together on deploy; the repair loops converge)."""
+    def tenant_ready():
+        status, _, summaries = admin(
+            "GET", "/api/v1/admin/customers?includeArchived=true")
+        if status != 200 or not isinstance(summaries, list):
+            return False, f"registry HTTP {status}"
+        found = any(isinstance(x, dict)
+                    and x.get("customer", {}).get("tenantId")
+                    == OPERATOR["tenantId"]
+                    and not x.get("customer", {}).get("archivedAt")
+                    for x in summaries)
+        return found, "operator tenant present" if found else "absent"
+    wait_for("operator tenant (operator-bootstrap Job)", tenant_ready,
+             timeout_s=600)
+    state[OPERATOR["tenantId"]] = state.get(OPERATOR["tenantId"], {})
+    state[OPERATOR["tenantId"]]["pricePlanId"] = ensure_price_plan(OPERATOR)
+    def api_key_ready():
+        try:
+            ensure_api_key(OPERATOR, state)
+            return True, "operator api key"
+        except RuntimeError as e:
+            # Instance may lag the customer by seconds on first
+            # bootstrap; retry bounded instead of failing the seed.
+            return False, str(e)
+    wait_for("operator api key", api_key_ready, timeout_s=600)
 
 EXTRA_CUSTOMERS = [
     # Blueprint synthetic human users (#510) belong to these tenants.
@@ -477,34 +435,29 @@ def main():
         ensure_customer(t)
     gen, state = load_state()
     portal_pending = False
-    wildcard_pending = False
     try:
-        for t in TENANTS:
+        for t in TENANTS[1:]:
             ensure_customer(t)
             state[t["tenantId"]] = state.get(t["tenantId"], {})
             state[t["tenantId"]]["pricePlanId"] = ensure_price_plan(t)
             ensure_instance(t, state); save_state(gen, state)
             ensure_license(t, state); save_state(gen, state)
-            if t is OPERATOR:
-                wildcard_pending = not ensure_operator_wildcard(state)
-                save_state(gen, state)
             ensure_api_key(t, state); save_state(gen, state)
-            if t is not OPERATOR:
-                portal_pending |= not ensure_portal_users(t, state)
-                save_state(gen, state)
+            portal_pending |= not ensure_portal_users(t, state)
+            save_state(gen, state)
+        # Operator tenant/instance/licence/wildcard/identity are
+        # the shared operator-bootstrap Job's; seed adds only the
+        # synthetic price plan + API key on top of it.
+        ensure_operator_extras(state); save_state(gen, state)
     finally:
         save_state(gen, state)
     put_configmap("hayai-staging-generated", {
         "tenants.json": json.dumps([{k: t[k] for k in
             ("tenantId", "companyId", "environment", "instanceId", "contractId")} for t in TENANTS], indent=2),
-        "seed-status": ",".join(
-            (["portal-users-pending-metering-151"] if portal_pending else [])
-            + (["operator-wildcard-pending-metering-170"]
-               if wildcard_pending else [])) or "complete"})
+        "seed-status": ("portal-users-pending-metering-151"
+                        if portal_pending else "complete")})
     log("seed complete"
-        + (" (portal users pending metering #151)" if portal_pending else "")
-        + (" (operator wildcard pending metering #170)"
-           if wildcard_pending else ""))
+        + (" (portal users pending metering #151)" if portal_pending else ""))
 
 if __name__ == "__main__":
     main()

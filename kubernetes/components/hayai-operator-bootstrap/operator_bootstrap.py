@@ -1,20 +1,24 @@
-"""Idempotent production SaaS operator bootstrap (Thomas, 2026-12-19).
+"""Idempotent SaaS operator bootstrap, shared by prod and staging.
 
-The operator customer/tenant/instance/licence must always exist;
-creating them in the metering operator UI and copying the instance
-credential into 1Password was a manual step, and production simply
-did not have the operator customer at all, so Hayai 3.14.1 (metering
-always on, complete instance identity required) CrashLoopBackOff'd
-with no identity to start with.
+Thomas, 2026-12-19: the operator customer/tenant/instance/licence
+must always exist in every SaaS environment; creating them in the
+metering operator UI and copying the instance credential into
+1Password was a manual step, and production simply did not have
+the operator customer at all, so Hayai 3.14.1 (metering always on,
+complete instance identity required) CrashLoopBackOff'd with no
+identity to start with. Staging had the same logic buried in its
+seed Job. One parameterized Job now runs in both namespaces
+(kubernetes/apps/work/hayai-bootstrap and the staging jobs app);
+only the BOOTSTRAP_* env values differ. The staging seed keeps
+only its synthetic extras (10 tenants, portal users, API keys,
+price plans) and no longer owns the operator identity.
 
-This Job is the production counterpart of the staging seed, reduced
-to the one operator identity production needs. It ensures, through
-metering's in-cluster admin JSON API (X-Admin-Token, never routed
-publicly):
+Ensures, through metering's in-cluster admin JSON API
+(X-Admin-Token, never routed publicly):
 
-  customer  company hayai-operator, tenant hayai-operator-prod
-            (prod environment), restored if archived
-  instance  hayai-saas on contract hayai-operator-contract,
+  customer  BOOTSTRAP_COMPANY_ID / BOOTSTRAP_TENANT_ID
+            (BOOTSTRAP_ENVIRONMENT), restored if archived
+  instance  BOOTSTRAP_INSTANCE_ID on BOOTSTRAP_CONTRACT_ID,
             HMAC_SECRET credential (rotated only if the one-time
             secret was never stored)
   licence   active licence for the instance, carrying the SaaS
@@ -23,33 +27,68 @@ publicly):
             sets and verifies it so a fresh licence is complete
             before Hayai first fetches it)
 
-and writes the instance identity Hayai reads via envFrom into the
-hayai-metering-instance-secret Secret. Licence id / credential id
-state lives in hayai-operator-bootstrap-state. No licence token is
-stored: Hayai fetches its licence from metering with the instance
-credential. No price plan: operator usage is our own SaaS traffic,
-not a priced customer contract, and no price is invented here.
+and writes the instance identity Hayai reads via envFrom into
+BOOTSTRAP_IDENTITY_SECRET. Licence id / credential id state lives
+in BOOTSTRAP_STATE_SECRET. No licence token is stored: Hayai
+fetches its licence from metering with the instance credential.
+No price plan: operator usage is our own SaaS traffic, not a
+priced customer contract, and no price is invented here (staging
+seed adds its labelled synthetic operator price plan itself).
 
 Runs immediately on deploy (Job hayai-operator-bootstrap-initial)
-and every 15 minutes as a CronJob repair loop. Every step is
-resumable and idempotent; secrets are never printed.
+and every 15 minutes as a CronJob repair loop in each namespace.
+Every step is resumable and idempotent; secrets are never printed.
+Configuration is fail-closed: every BOOTSTRAP_* value must be set
+by the Job env, there are no environment defaults to fall back to.
 """
 import base64, json, os, ssl, time, urllib.error, urllib.request
 
-NS = "work"
-METERING = "http://hayai-metering-app.work.svc.cluster.local:8080"
-OPERATOR = {"tenantId": "hayai-operator-prod", "companyId": "hayai-operator",
-            "displayName": "Hayai operator", "environment": "prod",
-            "contactEmail": "hello@hayai.ch",
-            "instanceId": "hayai-saas",
-            "contractId": "hayai-operator-contract"}
-IDENTITY_SECRET = "hayai-metering-instance-secret"
-STATE_SECRET = "hayai-operator-bootstrap-state"
+# Populated by configure() from BOOTSTRAP_* env in main(); tests
+# call configure() directly. No defaults: a Job missing its env
+# must fail, never bootstrap the wrong environment's operator.
+NS = ""
+METERING = ""
+OPERATOR = {}
+IDENTITY_SECRET = ""
+STATE_SECRET = ""
 # Prod-profile limits metering signs for the wildcard entry
 # (120/min, 4 concurrent, 64 MiB/min, 32 MiB payload, per tenant).
+# The operator tenant is prod-profile in both environments.
 WILDCARD_LIMITS = {"requestsPerMinute": 120, "maxConcurrent": 4,
                    "bytesPerMinute": 67108864,
                    "maxPayloadBytes": 33554432}
+
+_REQUIRED = ("METERING_URL", "TENANT_ID", "COMPANY_ID", "DISPLAY_NAME",
+             "ENVIRONMENT", "CONTACT_EMAIL", "INSTANCE_ID",
+             "CONTRACT_ID", "IDENTITY_SECRET", "STATE_SECRET")
+
+
+def configure(env=None):
+    global NS, METERING, OPERATOR, IDENTITY_SECRET, STATE_SECRET
+    env = os.environ if env is None else env
+    values = {k: env.get("BOOTSTRAP_" + k, "") for k in _REQUIRED}
+    missing = [k for k, v in values.items() if not v]
+    if missing:
+        raise RuntimeError(
+            "missing BOOTSTRAP_* env: " + ", ".join(
+                "BOOTSTRAP_" + k for k in missing))
+    # Namespace is the Job's own: read it from the service-account
+    # mount so the same manifest works in work and hayai-staging.
+    ns_file = "/var/run/secrets/kubernetes.io/serviceaccount/namespace"
+    NS = env.get("BOOTSTRAP_NAMESPACE") or (
+        open(ns_file).read().strip() if os.path.exists(ns_file) else "")
+    if not NS:
+        raise RuntimeError("bootstrap namespace unknown")
+    METERING = values["METERING_URL"].rstrip("/")
+    OPERATOR = {"tenantId": values["TENANT_ID"],
+                "companyId": values["COMPANY_ID"],
+                "displayName": values["DISPLAY_NAME"],
+                "environment": values["ENVIRONMENT"],
+                "contactEmail": values["CONTACT_EMAIL"],
+                "instanceId": values["INSTANCE_ID"],
+                "contractId": values["CONTRACT_ID"]}
+    IDENTITY_SECRET = values["IDENTITY_SECRET"]
+    STATE_SECRET = values["STATE_SECRET"]
 
 
 def log(msg):
@@ -227,6 +266,7 @@ def ensure_instance(state):
     return {
         "APP_METERING_INSTANCE_ID": t["instanceId"],
         "APP_METERING_CONTRACT_ID": t["contractId"],
+        "APP_METERING_AUTH_MODE": "HMAC_SECRET",
         "APP_METERING_CREDENTIAL_ID": state["credentialId"],
         "APP_METERING_INSTANCE_SECRET": state["instanceSecret"],
     }
@@ -294,6 +334,7 @@ def ensure_wildcard(license_id):
 
 
 def main():
+    configure()
     wait_for("metering health",
              lambda: (http("GET", METERING + "/q/health/ready")[0] == 200,
                       "health"),

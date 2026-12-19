@@ -1,4 +1,4 @@
-"""Unit tests for production operator bootstrap idempotency.
+"""Unit tests for shared operator bootstrap idempotency (prod+staging).
 
 Run from this directory with:
     python3 -m unittest test_operator_bootstrap.py
@@ -51,7 +51,7 @@ class FakeMetering:
             return 200, self.license
         if method == "POST" and path.endswith("/tenant-limits"):
             entries = [{"tenantId": "*", "limits": b.WILDCARD_LIMITS},
-                       {"tenantId": "hayai-operator-prod",
+                       {"tenantId": b.OPERATOR["tenantId"],
                         "limits": b.WILDCARD_LIMITS}]
             self.license["tenantLimitEntries"] = entries
             return 200, {"tenantLimits": entries}
@@ -64,13 +64,46 @@ class FakeMetering:
         self.secrets[name] = dict(data)
 
 
+PROD_ENV = {
+    "BOOTSTRAP_NAMESPACE": "work",
+    "BOOTSTRAP_METERING_URL":
+        "http://hayai-metering-app.work.svc.cluster.local:8080",
+    "BOOTSTRAP_TENANT_ID": "hayai-operator-prod",
+    "BOOTSTRAP_COMPANY_ID": "hayai-operator",
+    "BOOTSTRAP_DISPLAY_NAME": "Hayai operator",
+    "BOOTSTRAP_ENVIRONMENT": "prod",
+    "BOOTSTRAP_CONTACT_EMAIL": "hello@hayai.ch",
+    "BOOTSTRAP_INSTANCE_ID": "hayai-saas",
+    "BOOTSTRAP_CONTRACT_ID": "hayai-operator-contract",
+    "BOOTSTRAP_IDENTITY_SECRET": "hayai-metering-instance-secret",
+    "BOOTSTRAP_STATE_SECRET": "hayai-operator-bootstrap-state"}
+
+STAGING_ENV = dict(
+    PROD_ENV,
+    BOOTSTRAP_NAMESPACE="hayai-staging",
+    BOOTSTRAP_METERING_URL=
+    "http://hayai-metering-app.hayai-staging.svc.cluster.local:8080",
+    BOOTSTRAP_TENANT_ID="hayai-staging-operator-prod",
+    BOOTSTRAP_COMPANY_ID="hayai-staging",
+    BOOTSTRAP_DISPLAY_NAME="Hayai staging operator",
+    BOOTSTRAP_CONTACT_EMAIL="operator@staging.invalid",
+    BOOTSTRAP_INSTANCE_ID="hayai-staging-saas",
+    BOOTSTRAP_CONTRACT_ID="hayai-staging-operator-contract")
+
+
 class BootstrapTest(unittest.TestCase):
     def setUp(self):
+        b.configure(PROD_ENV)
         self.fake = FakeMetering()
         b.admin = self.fake.admin
         b.get_secret = self.fake.get_secret
         b.put_secret = self.fake.put_secret
         b.http = lambda *a, **k: (200, {})
+        self._configure = b.configure
+        b.configure = lambda env=None: None
+
+    def tearDown(self):
+        b.configure = self._configure
 
     def test_fresh_bootstrap_creates_everything(self):
         b.main()
@@ -122,6 +155,22 @@ class BootstrapTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             b.main()
 
+
+
+
+
+class ConfigureTest(unittest.TestCase):
+    def test_staging_env(self):
+        b.configure(STAGING_ENV)
+        self.assertEqual(b.NS, "hayai-staging")
+        self.assertEqual(b.OPERATOR["tenantId"],
+                         "hayai-staging-operator-prod")
+        self.assertEqual(b.OPERATOR["instanceId"], "hayai-staging-saas")
+        self.assertIn("hayai-staging", b.METERING)
+
+    def test_missing_env_fails_closed(self):
+        with self.assertRaises(RuntimeError):
+            b.configure({"BOOTSTRAP_NAMESPACE": "work"})
 
 if __name__ == "__main__":
     unittest.main()

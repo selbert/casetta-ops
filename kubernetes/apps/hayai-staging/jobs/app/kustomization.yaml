@@ -2,6 +2,8 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ./rbac.yaml
+  - ./bootstrap-job.yaml
+  - ./bootstrap-cronjob.yaml
   - ./seed-job.yaml
   - ./seed-cronjob.yaml
   - ./smoke-cronjob.yaml
@@ -19,6 +21,10 @@ configMapGenerator:
 # recreates the immutable Job, so a script fix reseeds
 # immediately on deploy instead of waiting for the CronJob
 # repair tick. Do not add disableNameSuffixHash here.
+# Shared operator-bootstrap script, also used by production
+# (apps/work/hayai-bootstrap); only BOOTSTRAP_* env differs.
+components:
+  - ../../../../components/hayai-operator-bootstrap
 # Single source of truth for the seed pod spec: the periodic CronJob
 # copies jobTemplate.spec from the immediate Job, so the two can
 # never drift apart.
@@ -31,5 +37,15 @@ replacements:
       - select:
           kind: CronJob
           name: hayai-staging-seed
+        fieldPaths:
+          - spec.jobTemplate.spec
+  - source:
+      kind: Job
+      name: hayai-operator-bootstrap-initial
+      fieldPath: spec
+    targets:
+      - select:
+          kind: CronJob
+          name: hayai-operator-bootstrap
         fieldPaths:
           - spec.jobTemplate.spec

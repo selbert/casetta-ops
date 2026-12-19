@@ -14,7 +14,8 @@ spec:
   schedule: "*/15 * * * *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 900
-  successfulJobsHistoryLimit: 1
+  # Keep the job list short: no successes, only the latest failure.
+  successfulJobsHistoryLimit: 0
   failedJobsHistoryLimit: 1
   jobTemplate:
     # Replaced at build time with spec from Job

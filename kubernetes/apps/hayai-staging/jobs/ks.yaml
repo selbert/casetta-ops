@@ -4,8 +4,16 @@ kind: Kustomization
 metadata:
   name: hayai-staging-jobs
 spec:
+  # Deliberately no dependency on hayai-staging-hayai: the seed
+  # writes the generated Secret Hayai reads via envFrom, so a seed
+  # change may be exactly what a new Hayai image needs to start
+  # (2026-12-19: seed stripping APP_METERING_ENABLED for Hayai
+  # 3.14.1). Depending on Hayai being ready deadlocked that: the
+  # new pod refused the stale env, Hayai never became ready, and
+  # this Kustomization never applied the fixed seed script. The
+  # seed only needs metering (it waits for metering health
+  # itself); smoke is a CronJob and simply retries hourly.
   dependsOn:
-    - {name: hayai-staging-hayai}
     - {name: hayai-staging-metering}
   interval: 1h
   path: ./kubernetes/apps/hayai-staging/jobs/app

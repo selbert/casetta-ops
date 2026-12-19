@@ -218,7 +218,10 @@ deploy instead of waiting for the 15-minute repair tick.
 6. Generated state: Secret `hayai-staging-generated` (Hayai reporter
    env -- instance/contract IDs and instance credential,
    deliberately **no** `APP_METERING_LICENSE_TOKEN`, **no**
-   `APP_METERING_LICENSE_ROOT_PUBLIC_KEY` and **no** fixed
+   `APP_METERING_LICENSE_ROOT_PUBLIC_KEY`, **no**
+   `APP_METERING_ENABLED` (metering is always on in Hayai 3.14.1
+   and a leftover switch refuses startup; seed strips a stale
+   one) and **no** fixed
    `APP_METERING_TENANT_ID`; Hayai fetches its licence by instance
    at startup, degraded 1/min until a production-issued licence
    validates, and attributes usage per header tenant -- plus

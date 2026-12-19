@@ -114,17 +114,21 @@ class SaveStateTest(unittest.TestCase):
         # Hayai validates against the production root hardcoded
         # in the application; a stale staging root key from an
         # older seed is stripped from the generated Secret and
-        # from seed state. Instance, contract and credential
-        # stay.
+        # from seed state. Same for the metering switch:
+        # metering is always on in Hayai 3.14.1 and a leftover
+        # APP_METERING_ENABLED refuses startup. Instance,
+        # contract and credential stay.
         written = {}
         state = {seed.OPERATOR["tenantId"]: {
             "credentialId": "cred-1", "instanceSecret": "sec-1",
             "licenseId": "lic-op", "licenseToken": "stale-tok",
             "APP_METERING_TENANT_ID": seed.OPERATOR["tenantId"],
-            "APP_METERING_LICENSE_ROOT_PUBLIC_KEY": "stale-root"}}
+            "APP_METERING_LICENSE_ROOT_PUBLIC_KEY": "stale-root",
+            "APP_METERING_ENABLED": "true"}}
         gen = {"APP_METERING_LICENSE_TOKEN": "stale-tok",
                "APP_METERING_TENANT_ID": seed.OPERATOR["tenantId"],
-               "APP_METERING_LICENSE_ROOT_PUBLIC_KEY": "stale-root"}
+               "APP_METERING_LICENSE_ROOT_PUBLIC_KEY": "stale-root",
+               "APP_METERING_ENABLED": "true"}
         with mock.patch.object(
                 seed, "put_secret",
                 lambda name, data: written.update({name: data})):
@@ -133,6 +137,7 @@ class SaveStateTest(unittest.TestCase):
         self.assertNotIn("APP_METERING_LICENSE_TOKEN", data)
         self.assertNotIn("APP_METERING_TENANT_ID", data)
         self.assertNotIn("APP_METERING_LICENSE_ROOT_PUBLIC_KEY", data)
+        self.assertNotIn("APP_METERING_ENABLED", data)
         self.assertEqual(data["APP_METERING_INSTANCE_ID"],
                          seed.OPERATOR["instanceId"])
         self.assertEqual(data["APP_METERING_CONTRACT_ID"],
@@ -146,6 +151,9 @@ class SaveStateTest(unittest.TestCase):
             "APP_METERING_TENANT_ID", saved[seed.OPERATOR["tenantId"]])
         self.assertNotIn(
             "APP_METERING_LICENSE_ROOT_PUBLIC_KEY",
+            saved[seed.OPERATOR["tenantId"]])
+        self.assertNotIn(
+            "APP_METERING_ENABLED",
             saved[seed.OPERATOR["tenantId"]])
 
 

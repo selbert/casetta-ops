@@ -162,26 +162,27 @@ deploy instead of waiting for the 15-minute repair tick.
    issued by production metering instead -- see "Staging licence
    via the production intermediate (plan)" below. No production
    key material is copied or referenced by the current stack.
-2. Customers: operator tenant `hayai-staging-operator-prod`
-   (company `hayai-staging`) + 10 synthetic prod-profile tenants
+2. Customers: 10 synthetic prod-profile tenants
    `staging-tenant-01-prod` .. `staging-tenant-10-prod`
    (companies `staging-company-01` .. `-10`), via metering
-   `X-Admin-Token` APIs.
-3. Synthetic price plans (1 minor unit/call, labelled staging-only),
-   one HMAC instance + licence per tenant (operator instance
-   `hayai-staging-saas` is the Hayai deployment's reporter identity).
-   The operator licence then automatically gets the SaaS wildcard
-   tenant-limits entry (`POST /api/v1/admin/licenses/{id}/tenant-limits`
-   with `{"tenantLimits":[{"tenantId":"*"}]}`, prod profile limits
-   per tenant, verified against the effective entry metering
-   returns; idempotent on rerun). Staging metering allowlists only
-   `hayai-staging-operator-prod`
+   `X-Admin-Token` APIs. The operator tenant
+   `hayai-staging-operator-prod` (company `hayai-staging`) is
+   **not** seeded here: the shared operator-bootstrap Job
+   (`jobs/app/bootstrap-job.yaml` + CronJob repair, script in
+   `kubernetes/components/hayai-operator-bootstrap`, the same Job
+   production runs in `work` with prod `BOOTSTRAP_*` values) owns
+   the operator customer/instance (`hayai-staging-saas`)/
+   licence/SaaS wildcard tenant-limits entry/identity Secret
+   (`hayai-metering-instance-secret`, Hayai envFrom) in both
+   environments. Seed waits for that tenant, then adds only the
+   labelled synthetic operator price plan + API key. Staging
+   metering allowlists only `hayai-staging-operator-prod`
    (`METERING_LICENSE_WILDCARD_ALLOWED_TENANT_IDS`), and metering
    startup reconciliation ensures the same wildcard, so no manual
-   licence step exists. Until the metering #170 release is pinned,
-   seed records `operator-wildcard-pending-metering-170` and the
-   repair loop retries; the wildcard is signed into the licence
+   licence step exists; the wildcard is signed into the licence
    Hayai fetches, no token reinstall.
+3. Synthetic price plans (1 minor unit/call, labelled staging-only),
+   one HMAC instance + licence per synthetic tenant.
    **Licence delivery (Thomas, 2026-12-19): no licence token is a
    required secret any more.** Seed issues the licences in metering
    (operator wildcard included, as above) but writes no licence
@@ -189,7 +190,8 @@ deploy instead of waiting for the 15-minute repair tick.
    sets no offline licence env/file. Hayai fetches its licence from
    metering at startup using its instance credential
    (`APP_METERING_CREDENTIAL_ID` / `APP_METERING_INSTANCE_SECRET`
-   from the generated Secret); an offline licence env/file remains
+   from `hayai-metering-instance-secret`); an offline licence
+   env/file remains
    an optional alternative for deployments that cannot reach
    metering, unused in staging. Until a fetched licence validates
    Hayai runs **degraded at 1 request/minute**. Right now the
@@ -222,9 +224,11 @@ deploy instead of waiting for the 15-minute repair tick.
    `portal-users-pending-metering-151` in the generated ConfigMap
    and smoke gates on it). One recovery email (tenant-01 admin)
    proves the Mailpit path without flooding the sink.
-6. Generated state: Secret `hayai-staging-generated` (Hayai reporter
-   env -- instance/contract IDs and instance credential,
-   deliberately **no** `APP_METERING_LICENSE_TOKEN`, **no**
+6. Generated state: Secret `hayai-staging-generated` (deliberately
+   **no** operator identity -- that is
+   `hayai-metering-instance-secret` from the operator-bootstrap
+   Job, and seed strips a stale identity an older seed wrote --
+   **no** `APP_METERING_LICENSE_TOKEN`, **no**
    `APP_METERING_LICENSE_ROOT_PUBLIC_KEY`, **no**
    `APP_METERING_ENABLED` (metering is always on in Hayai 3.14.1
    and a leftover switch refuses startup; seed strips a stale

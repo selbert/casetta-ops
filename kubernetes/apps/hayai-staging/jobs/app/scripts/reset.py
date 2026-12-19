@@ -15,7 +15,8 @@ from common import *
 KS = ["authentik-staging", "hayai-staging-metering", "hayai-staging-hayai",
       "hayai-staging-dashboard"]
 HR = ["authentik-staging", "hayai-metering", "hayai"]
-CRON = ["hayai-staging-seed", "hayai-staging-smoke"]
+CRON = ["hayai-staging-seed", "hayai-staging-smoke",
+        "hayai-operator-bootstrap"]
 
 def patch(path, body):
     status, _ = k8s("PATCH", path, body)
@@ -56,22 +57,30 @@ def main():
     wait_for("workload pods gone", pods_gone, timeout_s=300, interval_s=10)
     for pvc in ("authentik-staging", "hayai-metering"):
         delete(f"/api/v1/namespaces/{NS}/persistentvolumeclaims/{pvc}")
-    for secret in ("hayai-staging-generated", "hayai-staging-license-chain"):
+    # Bootstrap identity/state too: metering DB is wiped, so a
+    # stale credential/licence id must not survive into the fresh
+    # stack (shared operator-bootstrap Job recreates them).
+    for secret in ("hayai-staging-generated", "hayai-staging-license-chain",
+                   "hayai-metering-instance-secret",
+                   "hayai-operator-bootstrap-state"):
         delete(f"/api/v1/namespaces/{NS}/secrets/{secret}")
     delete(f"/api/v1/namespaces/{NS}/configmaps/hayai-staging-generated")
     status, _, _ = http("DELETE", MAILPIT + "/api/v1/messages")
     log(f"mailpit cleared: HTTP {status}")
     suspend_all(False)
-    # Immediate reseed instead of waiting for the CronJob schedule.
-    status, cron = k8s("GET", f"/apis/batch/v1/namespaces/{NS}/cronjobs/hayai-staging-seed")
-    if status == 200:
-        job = {"apiVersion": "batch/v1", "kind": "Job",
-               "metadata": {"name": "hayai-staging-seed-reset-" +
-                            datetime.datetime.now().strftime("%Y%m%d%H%M%S"),
-                            "namespace": NS},
-               "spec": cron["spec"]["jobTemplate"]["spec"]}
-        status, _ = k8s("POST", f"/apis/batch/v1/namespaces/{NS}/jobs", job)
-        log(f"immediate seed job created: HTTP {status}")
+    # Immediate bootstrap + reseed instead of waiting for the
+    # CronJob schedules (seed waits for the operator tenant).
+    for cron_name in ("hayai-operator-bootstrap", "hayai-staging-seed"):
+        status, cron = k8s(
+            "GET", f"/apis/batch/v1/namespaces/{NS}/cronjobs/{cron_name}")
+        if status == 200:
+            job = {"apiVersion": "batch/v1", "kind": "Job",
+                   "metadata": {"name": cron_name + "-reset-" +
+                                datetime.datetime.now().strftime("%Y%m%d%H%M%S"),
+                                "namespace": NS},
+                   "spec": cron["spec"]["jobTemplate"]["spec"]}
+            status, _ = k8s("POST", f"/apis/batch/v1/namespaces/{NS}/jobs", job)
+            log(f"immediate {cron_name} job created: HTTP {status}")
     log("staging hard reset complete; Flux + seed recreate known state")
 
 if __name__ == "__main__":

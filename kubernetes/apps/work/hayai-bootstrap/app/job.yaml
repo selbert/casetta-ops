@@ -40,6 +40,20 @@ spec:
           imagePullPolicy: IfNotPresent
           command: ["python3", "/scripts/operator_bootstrap.py"]
           env:
+            # Shared bootstrap script configuration
+            # (components/hayai-operator-bootstrap); staging runs
+            # the same Job with its own values. Namespace is read
+            # from the service-account mount.
+            - {name: BOOTSTRAP_METERING_URL, value: "http://hayai-metering-app.work.svc.cluster.local:8080"}
+            - {name: BOOTSTRAP_TENANT_ID, value: "hayai-operator-prod"}
+            - {name: BOOTSTRAP_COMPANY_ID, value: "hayai-operator"}
+            - {name: BOOTSTRAP_DISPLAY_NAME, value: "Hayai operator"}
+            - {name: BOOTSTRAP_ENVIRONMENT, value: "prod"}
+            - {name: BOOTSTRAP_CONTACT_EMAIL, value: "hello@hayai.ch"}
+            - {name: BOOTSTRAP_INSTANCE_ID, value: "hayai-saas"}
+            - {name: BOOTSTRAP_CONTRACT_ID, value: "hayai-operator-contract"}
+            - {name: BOOTSTRAP_IDENTITY_SECRET, value: "hayai-metering-instance-secret"}
+            - {name: BOOTSTRAP_STATE_SECRET, value: "hayai-operator-bootstrap-state"}
             # Least privilege: only the admin-token field of the
             # metering Secret, not the whole Secret (Postgres
             # password, licence signing key, assertion/CSRF

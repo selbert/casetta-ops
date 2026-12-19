@@ -4,16 +4,10 @@ resources:
   - ./rbac.yaml
   - ./job.yaml
   - ./cronjob.yaml
-configMapGenerator:
-  - name: hayai-operator-bootstrap-scripts
-    files:
-      - operator_bootstrap.py=./scripts/operator_bootstrap.py
-# Name-suffix hash stays ON (kustomize default): a script change
-# renames this ConfigMap, changes the Job's volume reference, and
-# Flux force: true (../ks.yaml) recreates the immutable Job, so a
-# bootstrap fix runs on deploy instead of waiting for the CronJob
-# repair tick. test_operator_bootstrap.py is intentionally not
-# listed: tests are not deployed to the cluster.
+# Shared operator-bootstrap script, also used by staging
+# (apps/hayai-staging/jobs); only BOOTSTRAP_* env differs.
+components:
+  - ../../../components/hayai-operator-bootstrap
 # Single source of truth for the pod spec: the CronJob copies
 # jobTemplate.spec from the immediate Job, so they cannot drift.
 replacements:

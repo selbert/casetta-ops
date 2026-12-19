@@ -247,6 +247,7 @@ spec:
               APP_METERING_CENTRAL_URL: http://hayai-metering-app.hayai-staging.svc.cluster.local:8080
               APP_METERING_EXPECTED_ENVIRONMENT: prod
               APP_METERING_EXPECTED_COMPANY_ID: hayai-staging
+              APP_METERING_AUTH_MODE: HMAC_SECRET
               APP_METERING_FLUSH_INTERVAL: PT5S
               APP_METERING_HEARTBEAT_INTERVAL: PT30S
               APP_METERING_LICENSE_REVALIDATION_INTERVAL: PT5M
@@ -308,6 +309,13 @@ spec:
             envFrom:
             - secretRef:
                 name: hayai-staging-generated
+                optional: true
+            # Operator instance identity, written by the shared
+            # operator-bootstrap Job (same Secret name/mechanism
+            # as production); optional until its first run,
+            # Reloader restarts Hayai when it lands/changes.
+            - secretRef:
+                name: hayai-metering-instance-secret
                 optional: true
     defaultPodOptions:
       securityContext:

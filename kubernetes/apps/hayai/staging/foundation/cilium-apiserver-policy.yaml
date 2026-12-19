@@ -1,8 +1,12 @@
 ---
-# Seed/reset Jobs write generated state / suspend Flux objects via
-# the Kubernetes API. Cilium entity policy allows exactly the
-# kube-apiserver destination for those two job identities; the
-# foundation NetworkPolicy otherwise denies external egress.
+# Seed/reset/bootstrap Jobs write generated state / suspend Flux
+# objects via the Kubernetes API. Cilium entity policy allows
+# exactly the kube-apiserver destination for those three job
+# identities; the foundation NetworkPolicy otherwise denies
+# external egress. The bootstrap identity was missing when the
+# shared operator bootstrap landed in staging (#1267/#1268), so
+# its first get_secret call timed out and Hayai never received
+# its instance identity Secret.
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -12,7 +16,7 @@ spec:
     matchExpressions:
       - key: app.kubernetes.io/name
         operator: In
-        values: [hayai-staging-seed, hayai-staging-reset]
+        values: [hayai-staging-seed, hayai-staging-reset, hayai-operator-bootstrap]
   egress:
     - toEntities: [kube-apiserver]
       toPorts:

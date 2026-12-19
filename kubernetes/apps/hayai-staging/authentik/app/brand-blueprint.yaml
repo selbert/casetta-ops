@@ -2,12 +2,14 @@
 # Hayai brand for staging Authentik (hayai#510), as code.
 #
 # This deliberately ADDS a separate Hayai brand bound to the staging
-# hostname instead of modifying authentik's built-in default brand
+# hostname instead of restyling authentik's built-in default brand
 # (`authentik-default`). Authentik selects a brand by matching the
 # request hostname against the brand domain (longest match wins) and
 # only falls back to the brand marked default when nothing matches,
-# so requests to auth-staging.devtom.ch get this Hayai brand while
-# the stock default brand stays untouched for any other hostname.
+# so requests to auth-staging.devtom.ch get this Hayai brand. The
+# default brand keeps its stock visuals; only its flow pins are set
+# (by hayai-blueprint.yaml), because in-cluster API callers reach
+# Authentik by service DNS name and resolve to that fallback brand.
 # Visual identity (title aside) mirrors production's
 # kubernetes/apps/work/authentik/app/branding-blueprint.yaml: same
 # hayai. wordmark, favicon and navy/ink/orange palette; the title
@@ -54,8 +56,10 @@ data:
       - model: authentik_brands.brand
         state: present
         identifiers:
-          # Separate Hayai brand for the staging hostname only;
-          # the built-in authentik-default brand is not modified.
+          # Separate Hayai brand for the staging hostname only.
+          # The built-in authentik-default brand is not restyled;
+          # hayai-blueprint.yaml pins only its flows (fallback for
+          # in-cluster service-DNS API callers).
           domain: auth-staging.devtom.ch
         attrs:
           default: false

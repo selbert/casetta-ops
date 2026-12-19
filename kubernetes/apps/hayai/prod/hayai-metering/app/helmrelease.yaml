@@ -188,6 +188,35 @@ spec:
               # its entries until expiry). Plain tenant id in git,
               # never a secret.
               METERING_LICENSE_WILDCARD_ALLOWED_TENANT_IDS: hayai-operator-prod
+              # Licence chain issuer (root -> intermediate -> licence):
+              # metering fails closed with LICENSE_ISSUER_UNAVAILABLE
+              # unless all three values are present, as the operator
+              # bootstrap hit 2026-12-19 (partial chain config via
+              # wholesale envFrom). The root public key is a public
+              # trust anchor -- the same value Hayai embeds as
+              # LicenseRootKey.EMBEDDED_ROOT_PUBLIC_KEY -- so it lives
+              # in git, not 1Password, and explicit env wins over any
+              # stale METERING_LICENSE_ROOT_PUBLIC_KEY field arriving
+              # via envFrom. The intermediate key/certificate stay in
+              # 1Password (original hayai-metering item, Kubernetes
+              # vault -- beware duplicate items) and are referenced
+              # explicitly, mirroring the encryption key below: a
+              # missing or misnamed field blocks the new pod visibly
+              # (old pods keep serving, maxUnavailable: 0) instead of
+              # licence issuance failing later. Rotating the root is a
+              # deliberate act: change this value and the Hayai
+              # embedded constant together.
+              METERING_LICENSE_ROOT_PUBLIC_KEY: MCowBQYDK2VwAyEANLqJhxGoI7loLtaQ3X3cPGMFABCMk8SWqBOGR+BPdik=
+              METERING_LICENSE_INTERMEDIATE_KEY:
+                valueFrom:
+                  secretKeyRef:
+                    name: hayai-metering-secret
+                    key: METERING_LICENSE_INTERMEDIATE_KEY
+              METERING_LICENSE_INTERMEDIATE_CERTIFICATE:
+                valueFrom:
+                  secretKeyRef:
+                    name: hayai-metering-secret
+                    key: METERING_LICENSE_INTERMEDIATE_CERTIFICATE
               QUARKUS_REST_CSRF_TOKEN_SIGNATURE_KEY:
                 valueFrom:
                   secretKeyRef:

@@ -24,7 +24,9 @@ spec:
     - openid
     - profile
     - email
-    - hayai-staging-metering-operator
+    # Scope name is the blueprint scope mapping (hayai-metering-operator),
+    # not the client ID (hayai-staging-metering-operator).
+    - hayai-metering-operator
     cookieNames:
       accessToken: oidc-operator-access-token
       idToken: oidc-operator-id-token
@@ -90,7 +92,9 @@ spec:
     - openid
     - profile
     - email
-    - hayai-staging-portal
+    # Scope name is the blueprint scope mapping (hayai-portal),
+    # not the client ID (hayai-staging-portal).
+    - hayai-portal
     cookieNames:
       accessToken: oidc-portal-access-token
       idToken: oidc-portal-id-token

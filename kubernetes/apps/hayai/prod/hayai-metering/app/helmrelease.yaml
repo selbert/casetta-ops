@@ -1,0 +1,875 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: hayai-metering
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: hayai-metering
+  interval: 1h
+  values:
+    controllers:
+      hayai-metering:
+        # Zero-downtime rolling updates with two replicas.
+        # Metering state is persisted in Postgres below; usage
+        # ingestion is idempotent by event ID, Flyway serializes
+        # concurrent migrate-at-start via its schema-history
+        # lock, and form CSRF is a signed stateless cookie, so
+        # replicas do not need session affinity. Known per-pod
+        # state: in-memory rate limits, so the effective limit
+        # is replicas x the configured value (already documented
+        # for /settings). Two replicas + maxUnavailable: 0 means
+        # an update never drops below two ready pods. This does
+        # NOT make Postgres highly available: the single-replica
+        # database below remains a single point of failure and
+        # its own upgrades still cause downtime.
+        replicas: 2
+        strategy: RollingUpdate
+        rollingUpdate:
+          maxSurge: 1
+          maxUnavailable: 0
+        podDisruptionBudget:
+          # One pod may be voluntarily evicted (node drain,
+          # cluster upgrade); never both. Deliberately not
+          # maxUnavailable: 0, which would block drains forever.
+          minAvailable: 1
+        annotations:
+          # Stakater Reloader: envFrom hayai-metering-secret is
+          # only read at startup, so restart the app when the
+          # ExternalSecret syncs a changed value (assertion/CSRF
+          # secrets, admin token, license keys). Deliberately
+          # NOT on the postgres controller below: it shares the
+          # same wholesale secret, and restarting Postgres on
+          # every metering field change would add downtime
+          # without applying a rotated POSTGRES_PASSWORD to the
+          # existing database anyway.
+          reloader.stakater.com/auto: "true"
+        pod:
+          # Zero-downtime rolling updates (2026-12-15): new pod must
+          # pass readiness before an old pod is removed
+          # (maxUnavailable: 0 below); preStop sleep lets Envoy
+          # deregister the endpoint before SIGTERM, and the grace
+          # period covers in-flight requests finishing.
+          terminationGracePeriodSeconds: 60
+          topologySpreadConstraints:
+            - maxSkew: 1
+              topologyKey: kubernetes.io/hostname
+              whenUnsatisfiable: ScheduleAnyway
+          affinity:
+            podAntiAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+                # app-template v4+ controller label; v3 used
+                # app.kubernetes.io/component. Both terms are
+                # preferred-only, so a non-matching label is inert
+                # and topologySpreadConstraints still spreads pods.
+                - weight: 100
+                  podAffinityTerm:
+                    topologyKey: kubernetes.io/hostname
+                    labelSelector:
+                      matchExpressions:
+                        - key: app.kubernetes.io/controller
+                          operator: In
+                          values: [hayai-metering]
+                - weight: 100
+                  podAffinityTerm:
+                    topologyKey: kubernetes.io/hostname
+                    labelSelector:
+                      matchExpressions:
+                        - key: app.kubernetes.io/component
+                          operator: In
+                          values: [hayai-metering]
+          # Repeated from defaultPodOptions so adding controller
+          # pod options cannot drop the pod security context.
+          securityContext:
+            runAsNonRoot: true
+            fsGroupChangePolicy: OnRootMismatch
+        containers:
+          app:
+            image:
+              repository: ghcr.io/selbert/hayai-metering
+              # Native release pin (tag@digest). Renovate prepares
+              # update PRs immediately; merge manually only.
+              tag: native-v2.4.1@sha256:2733ecf529769e651e00cf4d30fc68ba998dc5f7a63df1ae83cf5561518bd0ac
+            env:
+              TZ: Europe/Zurich
+              # Graceful shutdown window inside the 60s pod
+              # termination grace period (after 5s preStop).
+              QUARKUS_SHUTDOWN_TIMEOUT: 50s
+              # OTel SDK off at runtime (no collector): sampler 0 alone
+              # still let the log exporter try localhost:4318. Enterprise
+              # opt-in would set false + sampler + endpoint together.
+              QUARKUS_OTEL_SDK_DISABLED: "true"
+              # Authentik API-key provisioning enabled 2026-12-15
+              # after Thomas created the hayai-metering service
+              # account, its least-privilege provisioner role, an
+              # expiring API token and the hayai-api machine
+              # provider client ID in 1Password (fields
+              # METERING_AUTHENTIK_API_TOKEN /
+              # METERING_AUTHENTIK_OAUTH_CLIENT_ID, arriving via
+              # hayai-metering-secret envFrom below; never in git).
+              # Manual merge only (Authentik change), then run the
+              # provision/exchange/rotate/revoke smoke in
+              # hayai-metering docs/AUTHENTIK-PERMISSIONS-RUNBOOK.md.
+              # Rollback: set back to disabled (API-key operations
+              # fail closed 503, existing keys keep working until
+              # their app passwords expire or are revoked).
+              METERING_AUTHENTIK_MODE: http
+              METERING_AUTHENTIK_BASE_URL: https://auth.hayai.ch
+              # Portal-user set-password emails (hayai-metering
+              # #126/#128): UUID of the hayai-recovery-email
+              # Email Stage bound to hayai-recovery-flow in
+              # Authentik (activate-pending-user-on-success OFF;
+              # non-secret identifier, safe in git). Metering
+              # fails closed on portal-user create/resend until
+              # this is set; inert on releases before portal-user
+              # management. Manual merge only (Authentik change),
+              # then smoke: create portal user on the Postfinance
+              # dev tenant, receive email, sign in to portal.
+              # Rollback: remove this env (portal-user email
+              # actions fail closed, nothing else affected).
+              METERING_AUTHENTIK_PORTAL_RECOVERY_EMAIL_STAGE: 22b5d8b6-fc60-4cd5-b680-cfa89d717d9f
+              # Postgres persistence + Quarkus Flyway
+              # migrate-at-start are the fail-closed defaults:
+              # do NOT set METERING_PERSISTENCE_MODE or
+              # QUARKUS_FLYWAY_MIGRATE_AT_START here (memory mode
+              # is only for CI smoke without a database).
+              # Password comes from hayai-metering-secret.
+              QUARKUS_DATASOURCE_JDBC_URL: jdbc:postgresql://hayai-metering-postgres.work.svc.cluster.local:5432/hayai_metering
+              QUARKUS_DATASOURCE_USERNAME: hayai_metering
+              # Operator UI / customer portal identity contract
+              # (metering docs/OPERATOR-UI.md, docs/CUSTOMER-PORTAL.md).
+              # Group names are explicit so a rename in Authentik
+              # cannot silently change who metering admits. The
+              # gateway assertion secrets arrive via
+              # hayai-metering-secret (1Password item hayai-metering,
+              # fields METERING_OPERATOR_GATEWAY_ASSERTION_SECRET and
+              # METERING_PORTAL_GATEWAY_ASSERTION_SECRET -- distinct
+              # values, no fallback to the admin token or to each
+              # other). Form CSRF is the Quarkus framework
+              # double-submit check (hayai-metering PR #78); its
+              # token-signing key is the existing
+              # METERING_OPERATOR_CSRF_SECRET field, mapped to the
+              # framework env name below (value never in git).
+              # METERING_PORTAL_CSRF_SECRET is retired/unused and
+              # can be removed from 1Password after the framework
+              # release is deployed and smoked.
+              METERING_OPERATOR_ADMIN_GROUP: hayai-metering-admins
+              METERING_PORTAL_PUBLIC_HOST: portal.hayai.ch
+              METERING_PORTAL_ADMIN_GROUP: hayai-customer-admins
+              METERING_PORTAL_VIEWER_GROUP: hayai-customer-viewers
+              # Read-only MCP agent surfaces (hayai-metering #121,
+              # PR #140): customer POST /console/agent/mcp +
+              # GET /console/agent/instructions, operator
+              # POST /agent/mcp + GET /agent/instructions.
+              # Enabled by Thomas's decision 2026-12-17 (both
+              # surfaces). Explicit env wins over any same-named
+              # field in hayai-metering-secret envFrom, so a stray
+              # 1Password field cannot change a surface. These are
+              # plain booleans in git, never ExternalSecret/
+              # 1Password values. Run the MCP smoke checklist in
+              # ../EXPOSURE.md after rollout. Rollback: back to
+              # "false" per surface (app 404; routes stay inert).
+              METERING_AGENT_CUSTOMER_ENABLED: "true"
+              METERING_AGENT_OPERATOR_ENABLED: "true"
+              # SaaS operator licence wildcard (hayai-metering #170,
+              # hayai #528): only the operator tenant may carry the
+              # wildcard tenant-limits entry (any tenant id, prod
+              # profile limits per tenant). With this allowlist set,
+              # metering startup reconciliation + revalidation ensure
+              # the operator instance's licence carries the wildcard
+              # automatically -- no manual licence/tenant-limits step
+              # and no token reinstall (signed at next revalidation).
+              # Customer licences can never carry a wildcard. Inert
+              # on metering releases before #170 (unknown env);
+              # rollback: remove this env (wildcard issuance and
+              # revalidation then fail closed, existing token keeps
+              # its entries until expiry). Plain tenant id in git,
+              # never a secret.
+              METERING_LICENSE_WILDCARD_ALLOWED_TENANT_IDS: hayai-operator-prod
+              QUARKUS_REST_CSRF_TOKEN_SIGNATURE_KEY:
+                valueFrom:
+                  secretKeyRef:
+                    name: hayai-metering-secret
+                    key: METERING_OPERATOR_CSRF_SECRET
+              # Required, fail-closed: HMAC instance secrets are
+              # encrypted at rest with this key
+              # (metering.instance-secret-encryption-key, Base64 of
+              # exactly 32 bytes, `openssl rand -base64 32`; field
+              # METERING_INSTANCE_SECRET_ENCRYPTION_KEY on the
+              # original hayai-metering 1Password item, Kubernetes
+              # vault -- see externalsecret.yaml). Explicit
+              # secretKeyRef, not only envFrom, mirroring staging:
+              # a missing or misnamed field blocks the new pod
+              # visibly (old pods keep serving, maxUnavailable: 0)
+              # instead of instance creation failing later with
+              # INSTANCE_SECRET_ENCRYPTION_UNAVAILABLE, as the
+              # operator bootstrap hit 2026-12-19. Do not rotate
+              # the value once instances exist.
+              METERING_INSTANCE_SECRET_ENCRYPTION_KEY:
+                valueFrom:
+                  secretKeyRef:
+                    name: hayai-metering-secret
+                    key: METERING_INSTANCE_SECRET_ENCRYPTION_KEY
+            envFrom:
+              - secretRef:
+                  name: hayai-metering-secret
+            probes:
+              liveness: &probes
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /q/health/live
+                    port: &port 8080
+                  initialDelaySeconds: 5
+                  periodSeconds: 10
+                  timeoutSeconds: 2
+                  failureThreshold: 3
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /q/health/ready
+                    port: *port
+                  initialDelaySeconds: 2
+                  periodSeconds: 5
+                  timeoutSeconds: 2
+                  failureThreshold: 3
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /q/health
+                    port: *port
+                  periodSeconds: 5
+                  failureThreshold: 12
+            lifecycle:
+              preStop:
+                sleep:
+                  seconds: 5
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests: { cpu: 50m, memory: 128Mi }
+              limits: { memory: 512Mi }
+      postgres:
+        # Single replica on a PVC: deliberately Recreate and no
+        # PodDisruptionBudget (minAvailable: 1 on one pod would
+        # block node drains forever). Database upgrades/restarts
+        # still cause metering downtime; zero-downtime above
+        # covers application rolling updates only. Real database
+        # HA (e.g. CloudNativePG) is a separate decision.
+        replicas: 1
+        strategy: Recreate
+        pod:
+          terminationGracePeriodSeconds: 120
+          securityContext:
+            # Official postgres image defaults to root (entrypoint
+            # drops to uid 999 via gosu), which conflicts with
+            # runAsNonRoot in defaultPodOptions. Run directly as the
+            # postgres user (999, matching VolSync PUID/PGID in
+            # ks.yaml); fsGroup makes the PVC group-writable for it.
+            runAsNonRoot: true
+            runAsUser: 999
+            runAsGroup: 999
+            fsGroup: 999
+            fsGroupChangePolicy: OnRootMismatch
+        containers:
+          postgres:
+            image:
+              repository: docker.io/library/postgres
+              tag: 17.12
+            env:
+              TZ: Europe/Zurich
+              POSTGRES_DB: hayai_metering
+              POSTGRES_USER: hayai_metering
+              PGDATA: /var/lib/postgresql/data/pgdata
+            envFrom:
+              - secretRef:
+                  name: hayai-metering-secret
+            probes:
+              liveness:
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command: ["pg_isready", "-U", "hayai_metering"]
+                  periodSeconds: 10
+                  failureThreshold: 3
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  exec:
+                    command: ["pg_isready", "-U", "hayai_metering"]
+                  periodSeconds: 5
+                  failureThreshold: 3
+            securityContext:
+              allowPrivilegeEscalation: false
+              runAsNonRoot: true
+              runAsUser: 999
+              runAsGroup: 999
+              capabilities: { drop: ["ALL"] }
+            resources:
+              requests: { cpu: 50m, memory: 256Mi }
+              limits: { memory: 512Mi }
+    defaultPodOptions:
+      securityContext:
+        runAsNonRoot: true
+        fsGroupChangePolicy: OnRootMismatch
+    service:
+      app:
+        controller: hayai-metering
+        ports:
+          http:
+            port: *port
+      postgres:
+        controller: postgres
+        ports:
+          postgres:
+            port: 5432
+    # Prometheus scrape (internal-only metrics): app-template
+    # ServiceMonitor, same pattern as echo/brrpolice. Prometheus
+    # selects every ServiceMonitor cluster-wide; job comes from the
+    # service app.kubernetes.io/name label. /q/metrics is gateway-404
+    # on public hostnames; networkpolicy.yaml admits only Prometheus
+    # pods from observability to port 8080.
+    serviceMonitor:
+      app:
+        # Two services exist (app + postgres), so the chart cannot infer
+        # which one to monitor: reference the app service identifier.
+        service:
+          identifier: app
+        endpoints:
+          - port: http
+            path: /q/metrics
+            interval: 30s
+    # Three hostnames, one surface each (Thomas's decision
+    # 2026-12-14; runbook ../EXPOSURE.md):
+    # - admin.hayai.ch: operator UI only, OIDC SecurityPolicy
+    #   (incl. /agent read-only MCP, enabled, #121).
+    # - portal.hayai.ch: public login/contact root only;
+    #   /console customer self-service behind OIDC SecurityPolicy
+    #   (incl. /console/agent read-only MCP + the
+    #   /console/instructions/mcp guide page, enabled).
+    # - metering.hayai.ch: machine API only (customer-hosted
+    #   Hayai reporters), NO UI, NO admin API, NO OIDC. Auth is
+    #   the per-instance Ed25519 signature inside every
+    #   event/heartbeat/revalidation body, verified by metering;
+    #   there is no shared secret and the admin token is never
+    #   accepted here (stripped below like every identity
+    #   header). Only the three exact POST paths metering
+    #   implements are routed (usage/boundary
+    #   UsageEventsResource, licensing/boundary
+    #   LicensesResource in hayai-metering).
+    # Sole exception: GET /favicon.svg (branded icon, no data) is
+    # routed publicly on admin/portal so the browser tab icon
+    # loads before/without login; identity headers stripped.
+    # No other path is routed on any of the three hostnames:
+    # /api/v1/admin/*, /q/* and the other surfaces' paths get a
+    # gateway 404 everywhere; the admin JSON API stays
+    # internal-only (work namespace, X-Admin-Token).
+    # Identity headers asserted by the gateway (claimToHeaders)
+    # are deliberately NOT removed by the route filters below:
+    # route header removal runs after the JWT filter and would
+    # delete the gateway's own values. Client-supplied copies are
+    # overwritten by claimToHeaders / credential injection
+    # (overwrite: true); verify with the spoofing smoke test in
+    # ../EXPOSURE.md before merging. Everything not asserted on a
+    # surface is stripped here.
+    # The five HTTPRoutes are rawResources, not app-template
+    # `route:` values: app-template's schema rejects
+    # backendRef filters, and the strip lists below exceed
+    # Gateway API's 16-entry remove cap for a single rule
+    # filter (repeating RequestHeaderModifier in one rule is
+    # rejected by the API server -- that broke the Helm
+    # upgrade on 2026-12-15). Rules over the cap therefore
+    # remove 16 headers and their backendRef filter
+    # (HTTPRouteBackendRequestHeaderModification, supported
+    # by Envoy Gateway) removes the rest; Envoy unions both
+    # lists, preserving the full strip set. Route names,
+    # hostnames, matches and backends are unchanged from the
+    # former route: values; SecurityPolicies keep targeting
+    # the same route names.
+    rawResources:
+      operator:
+        forceRename: hayai-metering-operator
+        manifest:
+          apiVersion: gateway.networking.k8s.io/v1
+          kind: HTTPRoute
+          metadata:
+            namespace: work
+            annotations:
+              gatus.home-operations.com/endpoint: "group: external\nclient:\n  dns-resolver: tcp://1.1.1.1:53"
+          spec:
+            parentRefs:
+              - group: gateway.networking.k8s.io
+                kind: Gateway
+                name: envoy-external
+                namespace: network
+            hostnames:
+              - admin.hayai.ch
+            rules:
+              - name: oauth2
+                matches:
+                  - path:
+                      type: PathPrefix
+                      value: /oauth2
+                filters:
+                  - type: RequestHeaderModifier
+                    requestHeaderModifier:
+                      remove:
+                        - X-Hayai-Operator-Id
+                        - X-Hayai-Operator-Email
+                        - X-Hayai-Operator-Name
+                        - X-Hayai-Operator-Username
+                        - X-Hayai-Operator-Groups
+                        - X-Hayai-Customer-Id
+                        - X-Hayai-Customer-Email
+                        - X-Hayai-Customer-Name
+                        - X-Hayai-Customer-Username
+                        - X-Hayai-Customer-Tenant-Id
+                        - X-Hayai-Customer-Tenant-Ids
+                        - X-Hayai-Customer-Company-Id
+                        - X-Hayai-Customer-Environment
+                        - X-Hayai-Customer-Groups
+                        - X-Hayai-Gateway-Assertion
+                        - X-Admin-Token
+                backendRefs:
+                  - group: ""
+                    kind: Service
+                    name: hayai-metering-app
+                    namespace: work
+                    port: 8080
+                    weight: 1
+                    filters:
+                      - type: RequestHeaderModifier
+                        requestHeaderModifier:
+                          remove:
+                            - X-Hayai-Tenant-Id
+                            - X-Hayai-Company-Id
+                            - X-Hayai-Environment
+                            - Authorization
+              - name: operator
+                # API-key provisioning makes ~10 sequential Authentik
+                # calls; Envoy's default 15s route timeout cut it off
+                # mid-provision (Cloudflare 502 on POST .../api-keys).
+                timeouts:
+                  request: 120s
+                  backendRequest: 120s
+                matches:
+                  - path:
+                      type: Exact
+                      value: /
+                  - path:
+                      type: PathPrefix
+                      value: /customers
+                  - path:
+                      type: PathPrefix
+                      value: /licenses
+                  # Global operational queues added by metering #137
+                  # (Customer -> Environment -> Instance model). The
+                  # nested instance/license/API-key pages already ride
+                  # /customers above; these two top-level queues deep-link
+                  # to them. Same operator rule, so the existing OIDC
+                  # SecurityPolicy, gateway assertion, header stripping
+                  # and 120s timeout apply unchanged. Admin host only:
+                  # never add to portal/metering routes.
+                  - path:
+                      type: PathPrefix
+                      value: /instances
+                  - path:
+                      type: PathPrefix
+                      value: /api-keys
+                  # /billing covers price-plans, reconciliation
+                  # (#111), usage export and thresholds (stacked
+                  # metering PRs) incl. their export.csv/json
+                  # subpaths and threshold POSTs (CSRF in-app).
+                  - path:
+                      type: PathPrefix
+                      value: /billing
+                  # License/API-key expiry overview + exports.
+                  - path:
+                      type: PathPrefix
+                      value: /expiry
+                  # Operator audit search + exports. Admin host
+                  # only: never add to portal/metering routes
+                  # (portal users see only their own tenant audit
+                  # under /console).
+                  - path:
+                      type: PathPrefix
+                      value: /audit
+                  - path:
+                      type: PathPrefix
+                      value: /settings
+                  # Operator read-only MCP (hayai-metering #121):
+                  # POST /agent/mcp + GET /agent/instructions. Same
+                  # operator rule, so the existing route-level OIDC
+                  # SecurityPolicy (hayai-metering-admins only),
+                  # gateway assertion, header stripping and 120s
+                  # timeout apply unchanged; no new policy, provider
+                  # or secret. The app surface is enabled
+                  # (METERING_AGENT_OPERATOR_ENABLED above). Admin host
+                  # only: never add to portal/metering routes (no
+                  # MCP on the machine API host, ever).
+                  - path:
+                      type: PathPrefix
+                      value: /agent
+                filters:
+                  - type: RequestHeaderModifier
+                    requestHeaderModifier:
+                      remove:
+                        - X-Hayai-Customer-Id
+                        - X-Hayai-Customer-Email
+                        - X-Hayai-Customer-Name
+                        - X-Hayai-Customer-Username
+                        - X-Hayai-Customer-Tenant-Id
+                        - X-Hayai-Customer-Tenant-Ids
+                        - X-Hayai-Customer-Company-Id
+                        - X-Hayai-Customer-Environment
+                        - X-Hayai-Tenant-Id
+                        - X-Hayai-Company-Id
+                        - X-Hayai-Environment
+                        - X-Hayai-Customer-Groups
+                        - X-Admin-Token
+                        - Authorization
+                  - type: ExtensionRef
+                    extensionRef:
+                      group: gateway.envoyproxy.io
+                      kind: HTTPRouteFilter
+                      name: hayai-metering-operator-assertion
+                backendRefs:
+                  - group: ""
+                    kind: Service
+                    name: hayai-metering-app
+                    namespace: work
+                    port: 8080
+                    weight: 1
+      operator-favicon:
+        forceRename: hayai-metering-operator-favicon
+        manifest:
+          apiVersion: gateway.networking.k8s.io/v1
+          kind: HTTPRoute
+          metadata:
+            namespace: work
+          spec:
+            parentRefs:
+              - group: gateway.networking.k8s.io
+                kind: Gateway
+                name: envoy-external
+                namespace: network
+            hostnames:
+              - admin.hayai.ch
+            rules:
+              - name: favicon
+                matches:
+                  - path:
+                      type: Exact
+                      value: /favicon.svg
+                    method: GET
+                filters:
+                  - type: RequestHeaderModifier
+                    requestHeaderModifier:
+                      remove:
+                        - X-Hayai-Operator-Id
+                        - X-Hayai-Operator-Email
+                        - X-Hayai-Operator-Name
+                        - X-Hayai-Operator-Username
+                        - X-Hayai-Operator-Groups
+                        - X-Hayai-Customer-Id
+                        - X-Hayai-Customer-Email
+                        - X-Hayai-Customer-Name
+                        - X-Hayai-Customer-Username
+                        - X-Hayai-Customer-Tenant-Id
+                        - X-Hayai-Customer-Tenant-Ids
+                        - X-Hayai-Customer-Company-Id
+                        - X-Hayai-Customer-Environment
+                        - X-Hayai-Customer-Groups
+                        - X-Hayai-Gateway-Assertion
+                        - X-Admin-Token
+                backendRefs:
+                  - group: ""
+                    kind: Service
+                    name: hayai-metering-app
+                    namespace: work
+                    port: 8080
+                    weight: 1
+                    filters:
+                      - type: RequestHeaderModifier
+                        requestHeaderModifier:
+                          remove:
+                            - X-Hayai-Tenant-Id
+                            - X-Hayai-Company-Id
+                            - X-Hayai-Environment
+                            - Authorization
+      portal-public:
+        forceRename: hayai-portal-public
+        manifest:
+          apiVersion: gateway.networking.k8s.io/v1
+          kind: HTTPRoute
+          metadata:
+            namespace: work
+            annotations:
+              gatus.home-operations.com/endpoint: "group: external\nclient:\n  dns-resolver: tcp://1.1.1.1:53"
+          spec:
+            parentRefs:
+              - group: gateway.networking.k8s.io
+                kind: Gateway
+                name: envoy-external
+                namespace: network
+            hostnames:
+              - portal.hayai.ch
+            rules:
+              - name: public-root
+                matches:
+                  - path:
+                      type: Exact
+                      value: /
+                    method: GET
+                  - path:
+                      type: Exact
+                      value: /favicon.svg
+                    method: GET
+                filters:
+                  - type: RequestHeaderModifier
+                    requestHeaderModifier:
+                      remove:
+                        - X-Hayai-Operator-Id
+                        - X-Hayai-Operator-Email
+                        - X-Hayai-Operator-Name
+                        - X-Hayai-Operator-Username
+                        - X-Hayai-Operator-Groups
+                        - X-Hayai-Customer-Id
+                        - X-Hayai-Customer-Email
+                        - X-Hayai-Customer-Name
+                        - X-Hayai-Customer-Username
+                        - X-Hayai-Customer-Tenant-Id
+                        - X-Hayai-Customer-Tenant-Ids
+                        - X-Hayai-Customer-Company-Id
+                        - X-Hayai-Customer-Environment
+                        - X-Hayai-Customer-Groups
+                        - X-Hayai-Gateway-Assertion
+                        - X-Admin-Token
+                backendRefs:
+                  - group: ""
+                    kind: Service
+                    name: hayai-metering-app
+                    namespace: work
+                    port: 8080
+                    weight: 1
+                    filters:
+                      - type: RequestHeaderModifier
+                        requestHeaderModifier:
+                          remove:
+                            - X-Hayai-Tenant-Id
+                            - X-Hayai-Company-Id
+                            - X-Hayai-Environment
+                            - Authorization
+      portal:
+        forceRename: hayai-portal
+        manifest:
+          apiVersion: gateway.networking.k8s.io/v1
+          kind: HTTPRoute
+          metadata:
+            namespace: work
+          spec:
+            parentRefs:
+              - group: gateway.networking.k8s.io
+                kind: Gateway
+                name: envoy-external
+                namespace: network
+            hostnames:
+              - portal.hayai.ch
+            rules:
+              - name: oauth2
+                matches:
+                  - path:
+                      type: PathPrefix
+                      value: /oauth2
+                filters:
+                  - type: RequestHeaderModifier
+                    requestHeaderModifier:
+                      remove:
+                        - X-Hayai-Operator-Id
+                        - X-Hayai-Operator-Email
+                        - X-Hayai-Operator-Name
+                        - X-Hayai-Operator-Username
+                        - X-Hayai-Operator-Groups
+                        - X-Hayai-Customer-Id
+                        - X-Hayai-Customer-Email
+                        - X-Hayai-Customer-Name
+                        - X-Hayai-Customer-Username
+                        - X-Hayai-Customer-Tenant-Id
+                        - X-Hayai-Customer-Tenant-Ids
+                        - X-Hayai-Customer-Company-Id
+                        - X-Hayai-Customer-Environment
+                        - X-Hayai-Customer-Groups
+                        - X-Hayai-Gateway-Assertion
+                        - X-Admin-Token
+                backendRefs:
+                  - group: ""
+                    kind: Service
+                    name: hayai-metering-app
+                    namespace: work
+                    port: 8080
+                    weight: 1
+                    filters:
+                      - type: RequestHeaderModifier
+                        requestHeaderModifier:
+                          remove:
+                            - X-Hayai-Tenant-Id
+                            - X-Hayai-Company-Id
+                            - X-Hayai-Environment
+                            - Authorization
+              - name: console
+                # API-key provisioning makes ~10 sequential Authentik
+                # calls; Envoy's default 15s route timeout cut it off
+                # mid-provision (Cloudflare 502 on POST .../api-keys).
+                timeouts:
+                  request: 120s
+                  backendRequest: 120s
+                matches:
+                  # /console prefix deliberately also covers the
+                  # customer read-only MCP (hayai-metering #121):
+                  # POST /console/agent/mcp, GET
+                  # /console/agent/instructions and the guide page
+                  # /console/instructions/mcp. Same portal rule, so
+                  # the existing route-level portal OIDC
+                  # SecurityPolicy (customer admins/viewers,
+                  # tenant/company/environment claims), gateway
+                  # assertion, header stripping and 120s timeout
+                  # apply unchanged; tenant comes only from the
+                  # sign-in. The app surface is enabled
+                  # (METERING_AGENT_CUSTOMER_ENABLED above). Do not add
+                  # a separate public/agent route: a second route
+                  # would need its own SecurityPolicy and could
+                  # drift from the console contract.
+                  - path:
+                      type: PathPrefix
+                      value: /console
+                filters:
+                  - type: RequestHeaderModifier
+                    requestHeaderModifier:
+                      remove:
+                        - X-Hayai-Operator-Id
+                        - X-Hayai-Operator-Email
+                        - X-Hayai-Operator-Name
+                        - X-Hayai-Operator-Username
+                        - X-Hayai-Operator-Groups
+                        - X-Hayai-Tenant-Id
+                        - X-Hayai-Company-Id
+                        - X-Hayai-Environment
+                        - X-Admin-Token
+                        - Authorization
+                  - type: ExtensionRef
+                    extensionRef:
+                      group: gateway.envoyproxy.io
+                      kind: HTTPRouteFilter
+                      name: hayai-portal-assertion
+                backendRefs:
+                  - group: ""
+                    kind: Service
+                    name: hayai-metering-app
+                    namespace: work
+                    port: 8080
+                    weight: 1
+      machine:
+        forceRename: hayai-metering-machine
+        manifest:
+          apiVersion: gateway.networking.k8s.io/v1
+          kind: HTTPRoute
+          metadata:
+            namespace: work
+            annotations:
+              gatus.home-operations.com/endpoint:
+                "group: external\nconditions: [\"[STATUS] == 404\"]\nclient:\n\
+                \  dns-resolver: tcp://1.1.1.1:53"
+          spec:
+            parentRefs:
+              - group: gateway.networking.k8s.io
+                kind: Gateway
+                name: envoy-external
+                namespace: network
+            hostnames:
+              - metering.hayai.ch
+            rules:
+              - name: machine
+                matches:
+                  - path:
+                      type: Exact
+                      value: /api/v1/usage-events:batch
+                    method: POST
+                  - path:
+                      type: Exact
+                      value: /api/v1/heartbeats
+                    method: POST
+                  - path:
+                      type: Exact
+                      value: /api/v1/licenses/revalidate
+                    method: POST
+                  - path:
+                      type: Exact
+                      value: /api/v1/licenses/fetch
+                    method: POST
+                filters:
+                  - type: RequestHeaderModifier
+                    requestHeaderModifier:
+                      remove:
+                        - X-Hayai-Operator-Id
+                        - X-Hayai-Operator-Email
+                        - X-Hayai-Operator-Name
+                        - X-Hayai-Operator-Username
+                        - X-Hayai-Operator-Groups
+                        - X-Hayai-Customer-Id
+                        - X-Hayai-Customer-Email
+                        - X-Hayai-Customer-Name
+                        - X-Hayai-Customer-Username
+                        - X-Hayai-Customer-Tenant-Id
+                        - X-Hayai-Customer-Tenant-Ids
+                        - X-Hayai-Customer-Company-Id
+                        - X-Hayai-Customer-Environment
+                        - X-Hayai-Customer-Groups
+                        - X-Hayai-Gateway-Assertion
+                        - X-Admin-Token
+                backendRefs:
+                  - group: ""
+                    kind: Service
+                    name: hayai-metering-app
+                    namespace: work
+                    port: 8080
+                    weight: 1
+                    filters:
+                      - type: RequestHeaderModifier
+                        requestHeaderModifier:
+                          remove:
+                            - X-Hayai-Tenant-Id
+                            - X-Hayai-Company-Id
+                            - X-Hayai-Environment
+                            - Authorization
+                            - Cookie
+    persistence:
+      # Writable /tmp for the Vert.x cache dir; the app container root
+      # filesystem stays read-only, so without this Quarkus fails to
+      # start in-cluster (FileSystemException: /tmp/vertx-cache:
+      # Read-only file system). Same pattern as mmr. Mounted only into
+      # the app container, not Postgres.
+      tmp:
+        type: emptyDir
+        advancedMounts:
+          hayai-metering:
+            app:
+              - path: /tmp
+      data:
+        # PVC created/restored + backed up by the volsync component
+        # (APP=hayai-metering in ks.yaml), same pattern as authentik.
+        existingClaim: hayai-metering
+        advancedMounts:
+          postgres:
+            postgres:
+              - path: /var/lib/postgresql/data

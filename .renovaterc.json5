@@ -44,14 +44,13 @@
       description: "Hayai native release image pins",
       customType: "regex",
       managerFilePatterns: [
-        "/kubernetes/apps/work/hayai(-metering)?/app/helmrelease\\.ya?ml$/",
+        "/kubernetes/apps/hayai/prod/hayai(-metering)?/app/helmrelease\\.ya?ml$/",
       ],
       matchStrings: [
         "repository:\\s*(?<depName>ghcr\\.io/selbert/hayai(?:-metering)?)\\s*\\n(?:\\s*#[^\\n]*\\n)*\\s*tag:\\s*(?<currentValue>native-v\\d+\\.\\d+\\.\\d+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?",
       ],
       datasourceTemplate: "docker",
-      versioningTemplate:
-        "regex:^native-v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$",
+      versioningTemplate: "regex:^native-v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$",
     },
     {
       description: "Process container images inside MutatingAdmissionPolicy CEL expressions",

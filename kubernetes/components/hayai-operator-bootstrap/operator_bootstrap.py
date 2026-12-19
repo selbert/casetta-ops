@@ -8,7 +8,7 @@ the operator customer at all, so Hayai 3.14.1 (metering always on,
 complete instance identity required) CrashLoopBackOff'd with no
 identity to start with. Staging had the same logic buried in its
 seed Job. One parameterized Job now runs in both namespaces
-(kubernetes/apps/work/hayai-bootstrap and the staging jobs app);
+(kubernetes/apps/hayai/prod/hayai-bootstrap and the staging jobs app);
 only the BOOTSTRAP_* env values differ. The staging seed keeps
 only its synthetic extras (10 tenants, portal users, API keys,
 price plans) and no longer owns the operator identity.

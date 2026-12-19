@@ -1,0 +1,576 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/bjw-s-labs/helm-charts/main/charts/other/app-template/schemas/helmrelease-helm-v2.schema.json
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: hayai
+spec:
+  chartRef:
+    kind: OCIRepository
+    name: hayai
+  interval: 1h
+  values:
+    controllers:
+      hayai:
+        # Zero-downtime rolling updates: Hayai is stateless
+        # (tenancy/quota state is per-pod in-memory, so effective
+        # quota/rate limits scale with replica count; the usage
+        # reporter queue is per-pod and small loss on restart was
+        # already accepted). Two replicas + maxUnavailable: 0
+        # means an update never drops below two ready pods.
+        replicas: 2
+        horizontalPodAutoscaler:
+          # k6 2026-12-19 (hayai#507): Class B (1MiB attachment)
+          # sustainable at 2 req/s on one staging pod (p95 387ms),
+          # OOMKilled at 5 req/s with the old 416Mi limit. HPA alone
+          # cannot prevent OOM (scale-up lag), so the memory limit
+          # below is raised first and HPA scales on CPU/memory
+          # utilization of the requests. NOTE: per-tenant quota/rate
+          # state is per-pod in-memory, so effective tenant limits
+          # multiply with replica count.
+          minReplicas: 2
+          maxReplicas: 4
+          metrics:
+            - type: Resource
+              resource:
+                name: cpu
+                target: { type: Utilization, averageUtilization: 70 }
+            - type: Resource
+              resource:
+                name: memory
+                target: { type: Utilization, averageUtilization: 75 }
+          behavior:
+            scaleUp:
+              # Aggressive scale-up (Thomas, 2026-12-19): no
+              # stabilization delay, and doubling allowed every
+              # 15s -- one HPA sync period (cluster-wide default,
+              # not per-HPA configurable). From minReplicas this
+              # can reach maxReplicas in one step (2->4); min/max
+              # and metrics are unchanged. Pod
+              # startup/readiness lag remains, so this complements
+              # rather than replaces admission control.
+              stabilizationWindowSeconds: 0
+              selectPolicy: Max
+              policies:
+                - { type: Pods, value: 2, periodSeconds: 15 }
+                - { type: Percent, value: 100, periodSeconds: 15 }
+            scaleDown:
+              # Heap/working set does not shrink promptly after a
+              # spike; a long window avoids flapping.
+              stabilizationWindowSeconds: 300
+              policies:
+                - { type: Percent, value: 50, periodSeconds: 60 }
+        strategy: RollingUpdate
+        rollingUpdate:
+          maxSurge: 1
+          maxUnavailable: 0
+        podDisruptionBudget:
+          # One pod may be voluntarily evicted (node drain,
+          # cluster upgrade); never both. Deliberately not
+          # maxUnavailable: 0, which would block drains forever.
+          minAvailable: 1
+        annotations:
+          # Stakater Reloader: restart when a referenced
+          # Secret/ConfigMap changes (same convention as the
+          # other app-template apps). The metering instance
+          # identity Secret (envFrom below) is the live case:
+          # when the operator-bootstrap Job first writes it (or a
+          # credential rotation lands), pods restart and pick it
+          # up. The
+          # OIDC client secret is read by Envoy, which watches
+          # it itself.
+          reloader.stakater.com/auto: "true"
+        pod:
+          # Zero-downtime rolling updates (2026-12-15): new pod must
+          # pass readiness before an old pod is removed
+          # (maxUnavailable: 0 below); preStop sleep lets Envoy
+          # deregister the endpoint before SIGTERM, and the grace
+          # period covers in-flight requests finishing.
+          terminationGracePeriodSeconds: 60
+          topologySpreadConstraints:
+            - maxSkew: 1
+              topologyKey: kubernetes.io/hostname
+              whenUnsatisfiable: ScheduleAnyway
+          affinity:
+            podAntiAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+                # app-template v4+ controller label; v3 used
+                # app.kubernetes.io/component. Both terms are
+                # preferred-only, so a non-matching label is inert
+                # and topologySpreadConstraints still spreads pods.
+                - weight: 100
+                  podAffinityTerm:
+                    topologyKey: kubernetes.io/hostname
+                    labelSelector:
+                      matchExpressions:
+                        - key: app.kubernetes.io/controller
+                          operator: In
+                          values: [hayai]
+                - weight: 100
+                  podAffinityTerm:
+                    topologyKey: kubernetes.io/hostname
+                    labelSelector:
+                      matchExpressions:
+                        - key: app.kubernetes.io/component
+                          operator: In
+                          values: [hayai]
+          # Repeated from defaultPodOptions so adding controller
+          # pod options cannot drop the pod security context.
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1001
+            runAsGroup: 1001
+            fsGroup: 1001
+            fsGroupChangePolicy: OnRootMismatch
+        containers:
+          app:
+            image:
+              repository: ghcr.io/selbert/hayai
+              # Native release pin (tag@digest). Renovate prepares
+              # update PRs immediately; merge manually only.
+              tag: native-v3.14.1@sha256:c9c29f7e993621177e4a774245ecb01a4ce846bb6b333c9125e7e6c8554288dd
+            env:
+              TZ: Europe/Zurich
+              # Graceful shutdown window inside the 60s pod
+              # termination grace period (after 5s preStop).
+              QUARKUS_SHUTDOWN_TIMEOUT: 50s
+              # OTel SDK off at runtime (no collector): sampler 0 alone
+              # still let the log exporter try localhost:4318. Enterprise
+              # opt-in would set false + sampler + endpoint together.
+              QUARKUS_OTEL_SDK_DISABLED: "true"
+              # Tenancy enforce, direct (no real users yet). The app
+              # trusts only gateway-asserted X-Hayai-* headers (see
+              # securitypolicy.yaml); NetworkPolicy admits only
+              # envoy-external. Registry: operator tenant plus the
+              # orca demo tenant (below). Thomas's browser user must
+              # carry hayai_tenant_id=hayai-operator-prod and all
+              # four hayai-api-* groups in Authentik. Customer
+              # tenants (one per company/environment) are added here
+              # in the same reviewed change that provisions their
+              # Authentik groups/attributes/service accounts;
+              # machine tenants bind credential-ids instead of
+              # allow-any-credential.
+              APP_TENANCY_MODE: enforce
+              # No APP_TENANCY_TRUSTED_ISSUERS / EXPECTED_AUDIENCE(S):
+              # token validation (signature, iss, aud, expiry) is the
+              # gateway's job -- the jwt providers in
+              # securitypolicy.yaml keep their issuer/audiences -- and
+              # Hayai with selbert/hayai#249 needs no issuer/audience
+              # knowledge, so the gateway no longer asserts
+              # X-Hayai-Issuer/-Audience either. BLOCKED until the
+              # pinned image above includes #249: on an older image
+              # enforce refuses startup without issuers/audiences.
+              APP_TENANCY_TENANT_IDS: hayai-operator-prod,hayai-demo,hayai-test
+              APP_TENANCY_TENANT_HAYAI_OPERATOR_PROD_ALLOW_ANY_CREDENTIAL: "true"
+              APP_TENANCY_TENANT_HAYAI_OPERATOR_PROD_SCOPES: detect,validate,parse,convert
+              APP_TENANCY_TENANT_HAYAI_OPERATOR_PROD_ENVIRONMENT: prod
+              APP_TENANCY_TENANT_HAYAI_OPERATOR_PROD_COMPANY_ID: hayai
+              # Demo tenant: browser-only orca demo user
+              # (hayai_tenant_id=hayai-demo, hayai-users login group,
+              # no admin). All four operation scopes so the demo
+              # shows the full workbench; entitlement still requires
+              # the matching hayai-api-* groups in Authentik and is
+              # enforced again at the gateway -- this registry entry
+              # is only the ceiling. allow-any-credential is the
+              # browser-tenant pattern (any entitled browser subject
+              # in the tenant; the individual sub is still asserted
+              # as credential id for audit/metering attribution).
+              # It must be replaced by explicit credential-ids
+              # before any machine service account is created in
+              # this tenant. Tighter quota than the defaults
+              # (120/min, 4 concurrent, 64 MiB/min): the demo
+              # account has no 2FA, so rate/concurrency/bytes are
+              # narrowed while payload/attachment caps stay at the
+              # global defaults so real sample documents still fit.
+              # bytes-per-minute must be >= the 32 MiB payload cap.
+              APP_TENANCY_TENANT_HAYAI_DEMO_ALLOW_ANY_CREDENTIAL: "true"
+              APP_TENANCY_TENANT_HAYAI_DEMO_SCOPES: detect,validate,parse,convert
+              APP_TENANCY_TENANT_HAYAI_DEMO_ENVIRONMENT: test
+              APP_TENANCY_TENANT_HAYAI_DEMO_COMPANY_ID: hayai
+              APP_TENANCY_TENANT_HAYAI_DEMO_REQUESTS_PER_MINUTE: "30"
+              APP_TENANCY_TENANT_HAYAI_DEMO_MAX_CONCURRENT: "2"
+              APP_TENANCY_TENANT_HAYAI_DEMO_BYTES_PER_MINUTE: "33554432"
+              # Test customer tenant (metering customer hayai-test,
+              # environment test, company hayai-test): browser users
+              # and provisioned API-key service accounts share the
+              # tenant, so allow-any-credential like the operator and
+              # demo tenants -- provisioned keys rotate service-account
+              # usernames, which explicit credential-ids (max two)
+              # cannot follow. Entitlement still comes from the
+              # hayai-api-* groups in Authentik and is enforced again
+              # at the gateway; these scopes are only the ceiling and
+              # the individual credential id is still asserted for
+              # audit/metering attribution. Quotas fall back to the
+              # test-environment profile defaults.
+              APP_TENANCY_TENANT_HAYAI_TEST_ALLOW_ANY_CREDENTIAL: "true"
+              APP_TENANCY_TENANT_HAYAI_TEST_SCOPES: detect,validate,parse,convert
+              APP_TENANCY_TENANT_HAYAI_TEST_ENVIRONMENT: test
+              APP_TENANCY_TENANT_HAYAI_TEST_COMPANY_ID: hayai-test
+              # Agent MCP + instructions (hayai #361):
+              # GET /api/v1/agent/instructions and
+              # POST /api/v1/agent/mcp, machine Bearer JWT only
+              # (securitypolicy.yaml hayai-api rules, any
+              # registered tenant scope). Explicitly ON for the
+              # Muse SaaS test (Thomas approved, hayai #361);
+              # Hayai 3.8.0 containing the surface is pinned above.
+              # Rollback: back to "false" (app 404, routes inert).
+              APP_AGENT_ENABLED: "true"
+              # Metering is always on in Hayai 3.14.1 (no enabled
+              # switch; incomplete identity refuses startup, which
+              # is why the 3.14.1 pod CrashLoopBackOff'd on
+              # 2026-12-19: production had no metering identity at
+              # all). Plain binding here; instance/contract/
+              # credential ids and the instance secret arrive via
+              # the hayai-metering-instance-secret envFrom below,
+              # written by the hayai-operator-bootstrap Job
+              # (../../hayai-bootstrap), which auto-creates the
+              # operator customer/tenant/instance/licence/
+              # credential in metering -- no manual operator-UI
+              # or 1Password step. No fixed
+              # tenant: this SaaS deployment attributes usage per
+              # gateway-asserted header tenant, covered by the
+              # operator licence's wildcard tenant-limits entry
+              # (metering reconciliation ensures it for
+              # hayai-operator-prod). No licence token: Hayai
+              # fetches its licence at startup with the instance
+              # credential and runs degraded (1 request/minute
+              # instance-global) until the fetch succeeds.
+              # In-cluster service DNS, not metering.hayai.ch:
+              # metering NetworkPolicy admits the work namespace
+              # for exactly these usage/licence calls, and Hayai
+              # allows plain http only to *.svc.cluster.local
+              # (the licence still verifies against the embedded
+              # root, so a plaintext fake centre can only degrade
+              # the instance, never mint a licence). Expected
+              # company is deliberately unset: pinning a wrong
+              # company id would block licence installation;
+              # environment prod is certain for the operator
+              # tenant. Flush/heartbeat/revalidation keep the
+              # shipped defaults (30s/5m/1h).
+              APP_METERING_CENTRAL_URL: http://hayai-metering-app.work.svc.cluster.local:8080
+              APP_METERING_EXPECTED_ENVIRONMENT: prod
+              APP_METERING_AUTH_MODE: HMAC_SECRET
+            envFrom:
+              # Optional until the operator-bootstrap Job first
+              # writes the Secret: the pod then starts, refuses
+              # startup naming the missing identity, and Reloader
+              # restarts it once the Secret lands (same pattern as
+              # staging's generated Secret). Old pods keep serving
+              # meanwhile (maxUnavailable: 0).
+              - secretRef:
+                  name: hayai-metering-instance-secret
+                  optional: true
+            probes:
+              liveness: &probes
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /q/health/live
+                    port: &port 8080
+                  initialDelaySeconds: 5
+                  periodSeconds: 10
+                  timeoutSeconds: 2
+                  failureThreshold: 3
+              readiness:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /q/health/ready
+                    port: *port
+                  initialDelaySeconds: 2
+                  periodSeconds: 5
+                  timeoutSeconds: 2
+                  failureThreshold: 3
+              startup:
+                enabled: true
+                custom: true
+                spec:
+                  httpGet:
+                    path: /q/health
+                    port: *port
+                  periodSeconds: 5
+                  failureThreshold: 12
+            lifecycle:
+              preStop:
+                sleep:
+                  seconds: 5
+            securityContext:
+              allowPrivilegeEscalation: false
+              readOnlyRootFilesystem: true
+              capabilities: { drop: ["ALL"] }
+            resources:
+              # Requests sized for HPA utilization targets
+              # (70% cpu = 175m, 75% memory = 288Mi); limit doubled
+              # after the staging Class B OOM at 416Mi (hayai#507).
+              # No CPU limit: burst headroom, HPA reacts to usage.
+              requests:
+                cpu: 250m
+                memory: 384Mi
+              limits:
+                memory: 1Gi
+    defaultPodOptions:
+      securityContext:
+        runAsNonRoot: true
+        # Native image runs as uid 1001.
+        runAsUser: 1001
+        runAsGroup: 1001
+        fsGroup: 1001
+        fsGroupChangePolicy: OnRootMismatch
+    service:
+      app:
+        ports:
+          http:
+            port: *port
+    # Prometheus scrape (internal-only metrics): app-template
+    # ServiceMonitor, same pattern as echo/brrpolice. Prometheus
+    # selects every ServiceMonitor cluster-wide; job comes from the
+    # service app.kubernetes.io/name label. /q/metrics is gateway-404
+    # on public hostnames; networkpolicy.yaml admits only Prometheus
+    # pods from observability to port 8080.
+    serviceMonitor:
+      app:
+        endpoints:
+          - port: http
+            path: /q/metrics
+            interval: 30s
+    # Routes (app.hayai.ch only, envoy-external; see
+    # securitypolicy.yaml for the auth contract):
+    # - hayai-external: browser UI + OAuth callback/logout, OIDC.
+    # - hayai-browser-api: /api with the OIDC session cookie, OIDC +
+    #   forwarded-token JWT validation + per-operation authorization.
+    # - hayai-api: /api with an Authorization header, machine Bearer
+    #   JWT (app-password exchange) + per-operation authorization.
+    #   Agent paths /api/v1/agent/instructions (GET) and
+    #   /api/v1/agent/mcp (POST) ride this same /api prefix +
+    #   Authorization match (hayai #361); securitypolicy.yaml
+    #   authorizes them for any tenant scope, app.agent.enabled
+    #   is explicitly off above, header stripping below is
+    #   unchanged and no route timeout is set (as for
+    #   /api/v1/documents/*). See ../EXPOSURE.md.
+    # - hayai-api-anonymous: remaining /api (no header, no cookie)
+    #   -> 401 JSON direct response, never a login redirect.
+    # Header matches give the first two /api routes precedence over
+    # the anonymous one. forceRename pins route names.
+    route:
+      hayai:
+        forceRename: hayai-external
+        annotations:
+          # Intentionally public: classify as external in Gatus (same
+          # pattern as authentik) so GatusEndpointExposed does not fire
+          # and GatusEndpointDown covers app.hayai.ch via public DNS.
+          # An unauthenticated probe is redirected to Authentik by
+          # OIDC, so 302 is the healthy status; ignore-redirect
+          # judges this route's own response instead of following
+          # into the login page (whose 200 would mask a broken
+          # redirect and couple this check to Authentik's UI).
+          gatus.home-operations.com/endpoint: |-
+            group: external
+            conditions: ["[STATUS] == 302"]
+            client:
+              dns-resolver: tcp://1.1.1.1:53
+              ignore-redirect: true
+        hostnames:
+          - "app.hayai.ch"
+        parentRefs:
+          - name: envoy-external
+            namespace: network
+        rules:
+          # Only the two /q endpoints linked from the authenticated
+          # UI are exposed, as exact matches on this OIDC route.
+          # Every other /q path (including /q/metrics and health
+          # subpaths) falls through to the redirect below and is
+          # not exposed externally.
+          - matches:
+              - path:
+                  type: Exact
+                  value: /q/openapi
+              - path:
+                  type: Exact
+                  value: /q/health
+            backendRefs:
+              - identifier: app
+                port: *port
+            filters: &uiStripFilters
+              # UI route asserts no identity headers; strip any
+              # client-supplied ones so they can never be trusted.
+              # Exactly one RequestHeaderModifier per rule:
+              # Gateway API validation rejects a repeated filter
+              # type, and its remove list is capped at 16 entries.
+              # This deduplicated list has 16 (the cap): the three
+              # X-Hayai-Actor-* display headers are stripped here
+              # too, so the UI route asserts no identity at all --
+              # actor name/email/username reach only the /api
+              # routes, where claimToHeaders asserts them. Adding
+              # another stripped header needs the rule+backendRef
+              # filter union (casetta #1118 pattern).
+              - type: RequestHeaderModifier
+                requestHeaderModifier:
+                  remove:
+                    - X-Hayai-Tenant-Id
+                    - X-Hayai-Company-Id
+                    - X-Hayai-Environment
+                    - X-Hayai-Customer-Tenant-Id
+                    - X-Hayai-Customer-Tenant-Ids
+                    - X-Hayai-Customer-Company-Id
+                    - X-Hayai-Customer-Environment
+                    - X-Hayai-Credential-Id
+                    - X-Hayai-Scopes
+                    - X-Hayai-Issuer
+                    - X-Hayai-Audience
+                    - X-Hayai-Gateway-Assertion
+                    - X-Hayai-Actor-Name
+                    - X-Hayai-Actor-Email
+                    - X-Hayai-Actor-Username
+                    - x-auth-subject
+          - matches:
+              - path:
+                  type: PathPrefix
+                  value: /q
+            filters:
+              - type: RequestRedirect
+                requestRedirect:
+                  path:
+                    type: ReplaceFullPath
+                    replaceFullPath: /
+                  statusCode: 302
+          - backendRefs:
+              - identifier: app
+                port: *port
+            filters: *uiStripFilters
+      browser-api:
+        forceRename: hayai-browser-api
+        annotations:
+          # Gatus probes /api unauthenticated (no session cookie),
+          # which the gateway answers 401 JSON -- that is the
+          # healthy status for this route, not a 200. Without
+          # the condition the default [STATUS] == 200 reports
+          # GatusEndpointDown on a working gateway.
+          gatus.home-operations.com/endpoint: |-
+            group: external
+            conditions: ["[STATUS] == 401"]
+            client:
+              dns-resolver: tcp://1.1.1.1:53
+        hostnames:
+          - "app.hayai.ch"
+        parentRefs:
+          - name: envoy-external
+            namespace: network
+        rules:
+          - matches:
+              - path:
+                  type: PathPrefix
+                  value: /api
+                headers:
+                  - name: Cookie
+                    type: RegularExpression
+                    value: ".*oidc-access-token[^=;]*=.*"
+            backendRefs:
+              - identifier: app
+                port: *port
+            filters:
+              # Asserted tenant/credential/scopes headers are owned
+              # by the JWT claimToHeaders mapping (client values
+              # stripped by the JWT filter). Issuer/audience are no
+              # longer asserted, so strip client-supplied copies
+              # here together with the unasserted gateway-assertion
+              # header; none of the three may reach the app.
+              # Idempotency-Key is deliberately NOT stripped: the
+              # idempotency/batch feature requires the gateway to
+              # forward it unchanged on billable routes (and to
+              # pass Idempotency-Replayed back); Envoy forwards
+              # unlisted headers by default.
+              - type: RequestHeaderModifier
+                requestHeaderModifier:
+                  remove:
+                    - X-Hayai-Customer-Tenant-Id
+                    - X-Hayai-Customer-Tenant-Ids
+                    - X-Hayai-Customer-Company-Id
+                    - X-Hayai-Customer-Environment
+                    - X-Hayai-Issuer
+                    - X-Hayai-Audience
+                    - X-Hayai-Gateway-Assertion
+      api:
+        forceRename: hayai-api
+        annotations:
+          # Gatus probes /api unauthenticated (no Authorization header),
+          # which the gateway answers 401 JSON -- that is the
+          # healthy status for this route, not a 200. Without
+          # the condition the default [STATUS] == 200 reports
+          # GatusEndpointDown on a working gateway.
+          gatus.home-operations.com/endpoint: |-
+            group: external
+            conditions: ["[STATUS] == 401"]
+            client:
+              dns-resolver: tcp://1.1.1.1:53
+        hostnames:
+          - "app.hayai.ch"
+        parentRefs:
+          - name: envoy-external
+            namespace: network
+        rules:
+          - matches:
+              - path:
+                  type: PathPrefix
+                  value: /api
+                headers:
+                  - name: Authorization
+                    type: RegularExpression
+                    value: ".+"
+            backendRefs:
+              - identifier: app
+                port: *port
+            filters:
+              # Same strip as browser-api above: issuer/audience are
+              # validated by the gateway JWT provider, never asserted
+              # to the app, and client copies must not pass through.
+              # Idempotency-Key is deliberately NOT stripped (see
+              # browser-api route): forwarded unchanged on billable
+              # routes for idempotent retries.
+              - type: RequestHeaderModifier
+                requestHeaderModifier:
+                  remove:
+                    - X-Hayai-Customer-Tenant-Id
+                    - X-Hayai-Customer-Tenant-Ids
+                    - X-Hayai-Customer-Company-Id
+                    - X-Hayai-Customer-Environment
+                    - X-Hayai-Issuer
+                    - X-Hayai-Audience
+                    - X-Hayai-Gateway-Assertion
+      api-anonymous:
+        forceRename: hayai-api-anonymous
+        annotations:
+          # Gatus probes /api unauthenticated (anonymous by design),
+          # which the gateway answers 401 JSON -- that is the
+          # healthy status for this route, not a 200. Without
+          # the condition the default [STATUS] == 200 reports
+          # GatusEndpointDown on a working gateway.
+          gatus.home-operations.com/endpoint: |-
+            group: external
+            conditions: ["[STATUS] == 401"]
+            client:
+              dns-resolver: tcp://1.1.1.1:53
+        hostnames:
+          - "app.hayai.ch"
+        parentRefs:
+          - name: envoy-external
+            namespace: network
+        rules:
+          - matches:
+              - path:
+                  type: PathPrefix
+                  value: /api
+            filters:
+              - type: ExtensionRef
+                extensionRef:
+                  group: gateway.envoyproxy.io
+                  kind: HTTPRouteFilter
+                  name: hayai-api-unauthorized
+    # Writable /tmp for multipart upload temp files; the root filesystem
+    # stays read-only, so without this uploads fail in-cluster.
+    persistence:
+      tmp:
+        type: emptyDir
+        globalMounts:
+          - path: /tmp

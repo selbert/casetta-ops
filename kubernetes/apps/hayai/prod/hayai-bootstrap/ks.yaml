@@ -1,0 +1,25 @@
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: hayai-operator-bootstrap
+spec:
+  # Deliberately no dependency on hayai: the bootstrap writes the
+  # instance-identity Secret Hayai reads via envFrom, so it is
+  # exactly what a new Hayai image may need to start (2026-12-19:
+  # Hayai 3.14.1 CrashLoopBackOff'd, production had no operator
+  # customer/instance at all). Depending on Hayai being ready
+  # would deadlock that, the same lesson as staging jobs
+  # (hayai-staging-jobs). The bootstrap only needs metering and
+  # waits for metering health itself.
+  dependsOn:
+    - { name: hayai-metering }
+  interval: 1h
+  path: ./kubernetes/apps/hayai/prod/hayai-bootstrap/app
+  prune: true
+  # Recreate the immediate Job when its (immutable) pod template
+  # changes; script changes count via the ConfigMap name hash.
+  force: true
+  sourceRef: { kind: GitRepository, name: flux-system, namespace: flux-system }
+  targetNamespace: work
+  wait: false

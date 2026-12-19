@@ -1,0 +1,80 @@
+# Immediate idempotent operator bootstrap: Flux creates this Job
+# as soon as the bootstrap Kustomization first applies, so the
+# operator customer/tenant/instance/licence/credential exist
+# without any manual operator-UI or 1Password step (Thomas,
+# 2026-12-19: "this should always exist, I don't want to make a
+# manual step"). The CronJob (cronjob.yaml) is the periodic
+# repair loop and derives its jobTemplate.spec from this Job via
+# the kustomize replacement in kustomization.yaml — edit the pod
+# spec here only. Generated credential material stays in-cluster,
+# in hayai-metering-instance-secret (Hayai envFrom) and
+# hayai-operator-bootstrap-state; it is never printed, never in
+# git, never in 1Password.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: hayai-operator-bootstrap-initial
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 1800
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: hayai-operator-bootstrap
+        app.kubernetes.io/part-of: hayai
+    spec:
+      restartPolicy: Never
+      serviceAccountName: hayai-operator-bootstrap
+      automountServiceAccountToken: true
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: bootstrap
+          # Stdlib-only script; no runtime installs. Same image
+          # as the staging seed Job.
+          image: docker.io/library/python:3.15-alpine
+          imagePullPolicy: IfNotPresent
+          command: ["python3", "/scripts/operator_bootstrap.py"]
+          env:
+            # Shared bootstrap script configuration
+            # (components/hayai-operator-bootstrap); staging runs
+            # the same Job with its own values. Namespace is read
+            # from the service-account mount.
+            - {
+                name: BOOTSTRAP_METERING_URL,
+                value: "http://hayai-metering-app.work.svc.cluster.local:8080",
+              }
+            - { name: BOOTSTRAP_TENANT_ID, value: "hayai-operator-prod" }
+            - { name: BOOTSTRAP_COMPANY_ID, value: "hayai-operator" }
+            - { name: BOOTSTRAP_DISPLAY_NAME, value: "Hayai operator" }
+            - { name: BOOTSTRAP_ENVIRONMENT, value: "prod" }
+            - { name: BOOTSTRAP_CONTACT_EMAIL, value: "hello@hayai.ch" }
+            - { name: BOOTSTRAP_INSTANCE_ID, value: "hayai-saas" }
+            - { name: BOOTSTRAP_CONTRACT_ID, value: "hayai-operator-contract" }
+            - { name: BOOTSTRAP_IDENTITY_SECRET, value: "hayai-metering-instance-secret" }
+            - { name: BOOTSTRAP_STATE_SECRET, value: "hayai-operator-bootstrap-state" }
+            # Least privilege: only the admin-token field of the
+            # metering Secret, not the whole Secret (Postgres
+            # password, licence signing key, assertion/CSRF
+            # secrets stay out of this pod's environment). The
+            # admin JSON API is in-cluster only (no HTTPRoute);
+            # metering NetworkPolicy admits the work namespace.
+            - name: METERING_ADMIN_TOKEN
+              valueFrom:
+                secretKeyRef: { name: hayai-metering-secret, key: METERING_ADMIN_TOKEN }
+          resources:
+            requests: { cpu: 50m, memory: 48Mi }
+            limits: { cpu: 100m, memory: 96Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - { name: scripts, mountPath: /scripts, readOnly: true }
+      volumes:
+        - name: scripts
+          configMap: { name: hayai-operator-bootstrap-scripts }

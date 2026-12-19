@@ -1,0 +1,24 @@
+---
+# Gateway assertion injection for staging operator/portal surfaces:
+# staging-only secrets, overwrite client-supplied copies.
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: hayai-staging-metering-operator-assertion
+spec:
+  credentialInjection:
+    header: X-Hayai-Gateway-Assertion
+    overwrite: true
+    credential:
+      valueRef: { name: hayai-staging-metering-operator-assertion-secret }
+---
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: HTTPRouteFilter
+metadata:
+  name: hayai-staging-portal-assertion
+spec:
+  credentialInjection:
+    header: X-Hayai-Gateway-Assertion
+    overwrite: true
+    credential:
+      valueRef: { name: hayai-staging-portal-assertion-secret }

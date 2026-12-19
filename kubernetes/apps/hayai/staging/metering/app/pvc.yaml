@@ -1,0 +1,13 @@
+---
+# Synthetic staging metering database only. Disposable: the reset Job
+# deletes and Flux recreates this PVC. No VolSync, no production
+# restore, no customer data.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: hayai-metering
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: { storage: 2Gi }
+  storageClassName: ceph-block

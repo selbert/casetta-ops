@@ -17,10 +17,14 @@ def check(name, cond, detail=""):
         FAILURES.append(name)
 
 def main():
-    # Host behaviour through envoy-internal.
-    s, h, _ = http("GET", APP + "/")
+    # Host behaviour through envoy-internal. Envoy's OAuth2 filter
+    # only redirects browser-like requests (Accept: text/html);
+    # urllib sends no Accept header, so it answers 401/403 instead
+    # of the login redirect a browser gets.
+    browser = {"Accept": "text/html"}
+    s, h, _ = http("GET", APP + "/", headers=browser)
     check("app login redirect", s in (301, 302, 303) and "auth-staging.devtom.ch" in h.get("Location", ""), f"HTTP {s}")
-    s, h, _ = http("GET", ADMIN_HOST + "/")
+    s, h, _ = http("GET", ADMIN_HOST + "/", headers=browser)
     check("admin login redirect", s in (301, 302, 303) and "auth-staging.devtom.ch" in h.get("Location", ""), f"HTTP {s}")
     s, _, _ = http("GET", PORTAL + "/")
     check("portal public root", s == 200, f"HTTP {s}")
@@ -90,12 +94,15 @@ def main():
           f"HTTP {s} code={conv.get('errorCode')}")
 
     # Usage must appear in staging metering (operator instance/plan).
-    today = datetime.date.today()
-    frm, to = (today - datetime.timedelta(days=1)).isoformat(), (today + datetime.timedelta(days=1)).isoformat()
+    # invoice-data from/to are ISO-8601 instants, not dates:
+    # plain dates are refused 422 BILLING_TIME_INVALID.
+    now = datetime.datetime.now(datetime.timezone.utc)
+    frm = (now - datetime.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    to = (now + datetime.timedelta(days=1)).strftime("%Y-%m-%dT%H:%M:%SZ")
     def usage_visible():
         s, _, data = admin("GET", f"/api/v1/admin/price-plans/staging-plan-operator/invoice-data?from={frm}&to={to}")
         text = json.dumps(data)
-        return s == 200 and ("CONVERT" in text or "PARSE" in text), f"HTTP {s}"
+        return s == 200 and ("CONVERT" in text or "PARSE" in text), f"HTTP {s} code={data.get('code') if isinstance(data, dict) else None}"
     try:
         wait_for("metering usage visible", usage_visible, timeout_s=300, interval_s=20)
         check("metering usage visible", True)

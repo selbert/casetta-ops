@@ -8,5 +8,7 @@ metadata:
     # (casetta #531 gateway stage). Hayai/metering/Authentik routes
     # attach to envoy-external from this namespace.
     casetta.dev/envoy-external-routes: "true"
+    # Authentik route also attaches to envoy-internal from work.
+    casetta.dev/envoy-internal-routes: "true"
   annotations:
     kustomize.toolkit.fluxcd.io/prune: disabled

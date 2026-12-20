@@ -3,5 +3,10 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: _
+  labels:
+    # Inert until gateway allowedRoutes switches All -> Selector
+    # (casetta #531 gateway stage, inventory in parallel-531 report).
+    casetta.dev/envoy-internal-routes: "true"
+    casetta.dev/envoy-external-routes: "true"
   annotations:
     kustomize.toolkit.fluxcd.io/prune: disabled

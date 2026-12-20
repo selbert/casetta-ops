@@ -297,13 +297,19 @@ spec:
               capabilities: { drop: ["ALL"] }
             resources:
               # Requests sized for HPA utilization targets
-              # (70% cpu = 175m, 75% memory = 288Mi); limit doubled
-              # after the staging Class B OOM at 416Mi (hayai#507).
-              # No CPU limit: burst headroom, HPA reacts to usage.
+              # (70% cpu = 175m, 75% memory = 288Mi); memory limit
+              # doubled after the staging Class B OOM at 416Mi
+              # (hayai#507). CPU limit 2 cores bounds burst and is
+              # the CPU input the Hayai chart will use to compute
+              # the admission budget (lower of CPU/memory support)
+              # once casetta switches to that chart; no explicit
+              # admission env is set here. HPA still reacts to
+              # usage against the request.
               requests:
                 cpu: 250m
                 memory: 384Mi
               limits:
+                cpu: "2"
                 memory: 1Gi
     defaultPodOptions:
       securityContext:

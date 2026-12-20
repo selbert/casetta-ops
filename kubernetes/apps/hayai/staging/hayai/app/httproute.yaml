@@ -1,0 +1,168 @@
+# Exact HTTPRoutes extracted from the app-template `route:` values
+# of the previous hayai staging HelmRelease. Same route names
+# (the old forceRename values), hostnames, parentRefs, rules and
+# filters; the only change is the backend: Service hayai port
+# 8080 (own chart) instead of app-template identifier `app`.
+# The chart's own httpRoute/ingress rendering is disabled in
+# helmrelease.yaml so these plain manifests stay the single
+# source of truth, next to securitypolicy.yaml /
+# httproutefilter.yaml which target these route names unchanged.
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: hayai-staging-external
+  namespace: hayai-staging
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  parentRefs:
+    - name: envoy-internal
+      namespace: network
+  hostnames:
+    - app-staging.devtom.ch
+  rules:
+    - matches:
+        - path:
+            type: Exact
+            value: /q/openapi
+        - path:
+            type: Exact
+            value: /q/health
+      backendRefs:
+        - name: hayai
+          port: 8080
+      filters: &strip-identity-headers
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove:
+              - X-Hayai-Tenant-Id
+              - X-Hayai-Company-Id
+              - X-Hayai-Environment
+              - X-Hayai-Customer-Tenant-Id
+              - X-Hayai-Customer-Tenant-Ids
+              - X-Hayai-Customer-Company-Id
+              - X-Hayai-Customer-Environment
+              - X-Hayai-Credential-Id
+              - X-Hayai-Scopes
+              - X-Hayai-Issuer
+              - X-Hayai-Audience
+              - X-Hayai-Gateway-Assertion
+              - X-Hayai-Actor-Name
+              - X-Hayai-Actor-Email
+              - X-Hayai-Actor-Username
+              - x-auth-subject
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /q
+      filters:
+        - type: RequestRedirect
+          requestRedirect:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /
+            statusCode: 302
+    - backendRefs:
+        - name: hayai
+          port: 8080
+      filters: *strip-identity-headers
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: hayai-staging-browser-api
+  namespace: hayai-staging
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  parentRefs:
+    - name: envoy-internal
+      namespace: network
+  hostnames:
+    - app-staging.devtom.ch
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api
+          headers:
+            - name: Cookie
+              type: RegularExpression
+              value: .*oidc-access-token[^=;]*=.*
+      backendRefs:
+        - name: hayai
+          port: 8080
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove:
+              - X-Hayai-Customer-Tenant-Id
+              - X-Hayai-Customer-Tenant-Ids
+              - X-Hayai-Customer-Company-Id
+              - X-Hayai-Customer-Environment
+              - X-Hayai-Issuer
+              - X-Hayai-Audience
+              - X-Hayai-Gateway-Assertion
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: hayai-staging-api
+  namespace: hayai-staging
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  parentRefs:
+    - name: envoy-internal
+      namespace: network
+  hostnames:
+    - app-staging.devtom.ch
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api
+          headers:
+            - name: Authorization
+              type: RegularExpression
+              value: .+
+      backendRefs:
+        - name: hayai
+          port: 8080
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove:
+              - X-Hayai-Customer-Tenant-Id
+              - X-Hayai-Customer-Tenant-Ids
+              - X-Hayai-Customer-Company-Id
+              - X-Hayai-Customer-Environment
+              - X-Hayai-Issuer
+              - X-Hayai-Audience
+              - X-Hayai-Gateway-Assertion
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: hayai-staging-api-anonymous
+  namespace: hayai-staging
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  parentRefs:
+    - name: envoy-internal
+      namespace: network
+  hostnames:
+    - app-staging.devtom.ch
+  rules:
+    - matches:
+        - path:
+            type: PathPrefix
+            value: /api
+      filters:
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: hayai-staging-api-unauthorized

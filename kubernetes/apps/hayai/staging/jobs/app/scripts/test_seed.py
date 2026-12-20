@@ -197,7 +197,7 @@ class EnsureRecoveryStageTest(unittest.TestCase):
         # and portal users failed PORTAL_USER_RECOVERY_UNAVAILABLE.
         deployment = {"metadata": {"generation": 2},
                       "spec": {"replicas": 1, "template": {"spec": {
-                          "containers": [{"name": "app",
+                          "containers": [{"name": "hayai-metering",
                                           "image": "img", "env": []}]}}},
                       "status": {"observedGeneration": 2,
                                  "updatedReplicas": 1, "readyReplicas": 1,
@@ -214,7 +214,7 @@ class EnsureRecoveryStageTest(unittest.TestCase):
 
     def test_already_set_is_noop(self):
         deployment = {"spec": {"template": {"spec": {"containers": [{
-            "name": "app", "env": [{
+            "name": "hayai-metering", "env": [{
                 "name": "METERING_AUTHENTIK_PORTAL_RECOVERY_EMAIL_STAGE",
                 "value": "stage-uuid"}]}]}}}}
         calls = self.run_recovery(deployment)

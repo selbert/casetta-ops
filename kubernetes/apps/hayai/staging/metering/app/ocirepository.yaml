@@ -1,7 +1,9 @@
 ---
-# app-template chart, same pinned version as production. The staging
-# OCIRepository is a separate object so staging chart pins move by
-# reviewed PR independently of production.
+# Own chart, staging first. Separate staging OCIRepository
+# object, name unchanged from the app-template era, so
+# staging chart pins move by reviewed PR independently of
+# production. Chart package is public on GHCR (verified
+# anonymous pull 2026-12-20); Flux pulls anonymously.
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata:
@@ -12,5 +14,5 @@ spec:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
   ref:
-    tag: 5.4.0
-  url: oci://ghcr.io/bjw-s-labs/helm/app-template
+    tag: 2.5.1
+  url: oci://ghcr.io/selbert/charts/hayai-metering

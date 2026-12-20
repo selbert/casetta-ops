@@ -159,7 +159,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "max by (pod) (up{namespace=\"hayai-staging\",job=\"hayai-metering\"})",
+          "expr": "max by (pod) (up{namespace=\"hayai-staging\",job=~\"hayai-metering(-app)?\"})",
           "format": "table",
           "instant": true,
           "legendFormat": "__auto",
@@ -276,7 +276,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (job,status) (rate(http_server_requests_seconds_count{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering\"}[$__rate_interval]))",
+          "expr": "sum by (job,status) (rate(http_server_requests_seconds_count{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering(-app)?\"}[$__rate_interval]))",
           "legendFormat": "{{job}} {{status}}",
           "refId": "A"
         }
@@ -317,7 +317,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (job) (rate(http_server_requests_seconds_sum{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering\"}[$__rate_interval])) / sum by (job) (rate(http_server_requests_seconds_count{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering\"}[$__rate_interval]))",
+          "expr": "sum by (job) (rate(http_server_requests_seconds_sum{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering(-app)?\"}[$__rate_interval])) / sum by (job) (rate(http_server_requests_seconds_count{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering(-app)?\"}[$__rate_interval]))",
           "legendFormat": "{{job}} avg",
           "refId": "A"
         }
@@ -482,7 +482,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (operation,outcome) (rate(metering_usage_events_total{namespace=\"hayai-staging\",job=\"hayai-metering\"}[$__rate_interval]))",
+          "expr": "sum by (operation,outcome) (rate(metering_usage_events_total{namespace=\"hayai-staging\",job=~\"hayai-metering(-app)?\"}[$__rate_interval]))",
           "legendFormat": "{{operation}} {{outcome}}",
           "refId": "A"
         }
@@ -523,7 +523,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (outcome) (rate(metering_license_revalidations_total{namespace=\"hayai-staging\",job=\"hayai-metering\"}[$__rate_interval]))",
+          "expr": "sum by (outcome) (rate(metering_license_revalidations_total{namespace=\"hayai-staging\",job=~\"hayai-metering(-app)?\"}[$__rate_interval]))",
           "legendFormat": "revalidate {{outcome}}",
           "refId": "A"
         },
@@ -532,7 +532,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (outcome) (rate(metering_heartbeats_total{namespace=\"hayai-staging\",job=\"hayai-metering\"}[$__rate_interval]))",
+          "expr": "sum by (outcome) (rate(metering_heartbeats_total{namespace=\"hayai-staging\",job=~\"hayai-metering(-app)?\"}[$__rate_interval]))",
           "legendFormat": "heartbeat {{outcome}}",
           "refId": "B"
         }
@@ -573,7 +573,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (action,outcome) (rate(metering_provisioning_total{namespace=\"hayai-staging\",job=\"hayai-metering\"}[$__rate_interval]))",
+          "expr": "sum by (action,outcome) (rate(metering_provisioning_total{namespace=\"hayai-staging\",job=~\"hayai-metering(-app)?\"}[$__rate_interval]))",
           "legendFormat": "{{action}} {{outcome}}",
           "refId": "A"
         }
@@ -614,7 +614,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (job,pod) (jvm_memory_used_bytes{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering\",area=\"heap\"})",
+          "expr": "sum by (job,pod) (jvm_memory_used_bytes{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering(-app)?\",area=\"heap\"})",
           "legendFormat": "{{job}} {{pod}}",
           "refId": "A"
         }
@@ -655,7 +655,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "process_cpu_usage{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering\"}",
+          "expr": "process_cpu_usage{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering(-app)?\"}",
           "legendFormat": "{{job}} {{pod}}",
           "refId": "A"
         }
@@ -859,7 +859,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (job) (rate(http_server_bytes_read_sum{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering\"}[$__rate_interval]))",
+          "expr": "sum by (job) (rate(http_server_bytes_read_sum{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering(-app)?\"}[$__rate_interval]))",
           "legendFormat": "{{job}} read",
           "refId": "A"
         },
@@ -868,7 +868,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (job) (rate(http_server_bytes_written_sum{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering\"}[$__rate_interval]))",
+          "expr": "sum by (job) (rate(http_server_bytes_written_sum{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering(-app)?\"}[$__rate_interval]))",
           "legendFormat": "{{job}} written",
           "refId": "B"
         }
@@ -909,7 +909,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (job) (http_server_active_requests{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering\"})",
+          "expr": "sum by (job) (http_server_active_requests{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering(-app)?\"})",
           "legendFormat": "{{job}} active requests",
           "refId": "A"
         },
@@ -918,7 +918,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (job) (http_server_active_connections{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering\"})",
+          "expr": "sum by (job) (http_server_active_connections{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering(-app)?\"})",
           "legendFormat": "{{job}} connections",
           "refId": "B"
         }
@@ -959,7 +959,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (job,id) (jvm_memory_used_bytes{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering\",area=\"heap\"})",
+          "expr": "sum by (job,id) (jvm_memory_used_bytes{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering(-app)?\",area=\"heap\"})",
           "legendFormat": "{{job}} {{id}} used",
           "refId": "A"
         },
@@ -968,7 +968,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (job,id) (jvm_memory_committed_bytes{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering\",area=\"heap\"})",
+          "expr": "sum by (job,id) (jvm_memory_committed_bytes{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering(-app)?\",area=\"heap\"})",
           "legendFormat": "{{job}} {{id}} committed",
           "refId": "B"
         }
@@ -1010,7 +1010,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "max by (job) (jvm_gc_overhead{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering\"})",
+          "expr": "max by (job) (jvm_gc_overhead{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering(-app)?\"})",
           "legendFormat": "{{job}} gc overhead",
           "refId": "A"
         },
@@ -1019,7 +1019,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (job) (jvm_threads_live_threads{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering\"})",
+          "expr": "sum by (job) (jvm_threads_live_threads{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering(-app)?\"})",
           "legendFormat": "{{job}} live threads",
           "refId": "B"
         },
@@ -1028,7 +1028,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (job,state) (jvm_threads_states_threads{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering\",state=\"blocked\"})",
+          "expr": "sum by (job,state) (jvm_threads_states_threads{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering(-app)?\",state=\"blocked\"})",
           "legendFormat": "{{job}} blocked",
           "refId": "C"
         }
@@ -1070,7 +1070,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (job,pool_name) (worker_pool_active{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering\"})",
+          "expr": "sum by (job,pool_name) (worker_pool_active{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering(-app)?\"})",
           "legendFormat": "{{job}} {{pool_name}} active",
           "refId": "A"
         },
@@ -1079,7 +1079,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (job,pool_name) (worker_pool_queue_size{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering\"})",
+          "expr": "sum by (job,pool_name) (worker_pool_queue_size{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering(-app)?\"})",
           "legendFormat": "{{job}} {{pool_name}} queued",
           "refId": "B"
         },
@@ -1088,7 +1088,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "max by (job,pool_name) (worker_pool_ratio{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering\"})",
+          "expr": "max by (job,pool_name) (worker_pool_ratio{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering(-app)?\"})",
           "legendFormat": "{{job}} {{pool_name}} ratio",
           "refId": "C"
         }
@@ -1129,7 +1129,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (job,pool_name) (rate(worker_pool_queue_delay_seconds_sum{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering\"}[$__rate_interval])) / sum by (job,pool_name) (rate(worker_pool_queue_delay_seconds_count{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering\"}[$__rate_interval]))",
+          "expr": "sum by (job,pool_name) (rate(worker_pool_queue_delay_seconds_sum{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering(-app)?\"}[$__rate_interval])) / sum by (job,pool_name) (rate(worker_pool_queue_delay_seconds_count{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering(-app)?\"}[$__rate_interval]))",
           "legendFormat": "{{job}} {{pool_name}} queue delay avg",
           "refId": "A"
         },
@@ -1138,7 +1138,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (job,pool_name) (rate(worker_pool_usage_seconds_sum{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering\"}[$__rate_interval])) / sum by (job,pool_name) (rate(worker_pool_usage_seconds_count{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering\"}[$__rate_interval]))",
+          "expr": "sum by (job,pool_name) (rate(worker_pool_usage_seconds_sum{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering(-app)?\"}[$__rate_interval])) / sum by (job,pool_name) (rate(worker_pool_usage_seconds_count{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering(-app)?\"}[$__rate_interval]))",
           "legendFormat": "{{job}} {{pool_name}} usage avg",
           "refId": "B"
         }
@@ -1179,7 +1179,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (job) (netty_allocator_memory_used{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering\",memory_type=\"direct\"})",
+          "expr": "sum by (job) (netty_allocator_memory_used{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering(-app)?\",memory_type=\"direct\"})",
           "legendFormat": "{{job}} direct bytes",
           "refId": "A"
         },
@@ -1188,7 +1188,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (job) (netty_eventexecutor_tasks_pending{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering\"})",
+          "expr": "sum by (job) (netty_eventexecutor_tasks_pending{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering(-app)?\"})",
           "legendFormat": "{{job}} pending tasks",
           "refId": "B"
         }
@@ -1229,7 +1229,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "max by (job,pod) (process_uptime_seconds{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering\"})",
+          "expr": "max by (job,pod) (process_uptime_seconds{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering(-app)?\"})",
           "legendFormat": "{{job}} {{pod}} uptime s",
           "refId": "A"
         },
@@ -1238,7 +1238,7 @@
             "type": "prometheus",
             "uid": "${DS_PROMETHEUS}"
           },
-          "expr": "sum by (job) (process_files_open_files{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering\"})",
+          "expr": "sum by (job) (process_files_open_files{namespace=\"hayai-staging\",job=~\"hayai|hayai-metering(-app)?\"})",
           "legendFormat": "{{job}} open files",
           "refId": "B"
         }

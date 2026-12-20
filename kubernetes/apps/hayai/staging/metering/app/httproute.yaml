@@ -9,13 +9,22 @@
 # these plain manifests stay the single source of truth, next to
 # securitypolicy.yaml / backendtrafficpolicy.yaml /
 # httproutefilter.yaml which target these route names unchanged.
+# Transition note (2026-12-20): Helm pruned these routes
+# during the app-template -> own-chart upgrade because
+# helm.sh/resource-policy: keep only protects resources
+# when it is in the previous Helm release manifest;
+# adding it here via Kustomize did not. The routes are
+# Kustomize-owned now and Flux recreates them on the
+# next reconciliation of this Kustomization; the keep
+# annotation is gone so it does not mislead. For the
+# production switch, add the keep annotation to the
+# app-template rawResources in a preparatory PR first,
+# so it is in the previous release manifest.
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
   namespace: hayai-staging
-  annotations:
-    helm.sh/resource-policy: keep
   name: hayai-staging-metering-operator
 spec:
   parentRefs:
@@ -134,8 +143,6 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
   namespace: hayai-staging
-  annotations:
-    helm.sh/resource-policy: keep
   name: hayai-staging-metering-operator-favicon
 spec:
   parentRefs:
@@ -190,8 +197,6 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
   namespace: hayai-staging
-  annotations:
-    helm.sh/resource-policy: keep
   name: hayai-staging-portal-public
 spec:
   parentRefs:
@@ -250,8 +255,6 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
   namespace: hayai-staging
-  annotations:
-    helm.sh/resource-policy: keep
   name: hayai-staging-portal
 spec:
   parentRefs:
@@ -339,8 +342,6 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
   namespace: hayai-staging
-  annotations:
-    helm.sh/resource-policy: keep
   name: hayai-staging-metering-machine
 spec:
   parentRefs:

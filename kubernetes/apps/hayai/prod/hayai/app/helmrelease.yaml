@@ -10,11 +10,14 @@
 # 2026-12-20). A fresh source has no stale artifact, so the
 # release waits for the own chart instead.
 #
-# Preparatory route-keep PR casetta #1304 merged and
-# reconciled 2026-12-20 (all nine live routes verified with
-# helm.sh/resource-policy: keep), so Helm leaves the
-# HTTPRoutes in place during this upgrade for the plain
-# httproute.yaml manifests to adopt.
+# Route transition done 2026-12-20 (#1304/#1305): the
+# preparatory keep annotation lived only in the previous
+# app-template release manifest, never in these files, so
+# Helm left the HTTPRoutes in place for the plain
+# httproute.yaml manifests to adopt. It is inert now and is
+# removed from the live routes with a one-time kubectl
+# annotate (casetta #1308); Flux server-side apply cannot
+# delete a Helm-owned field absent from the applied config.
 #
 # No image values: chart and image versions are locked
 # together, so the chart tag in ocirepository.yaml is the
@@ -192,3 +195,4 @@ spec:
       enabled: false
     networkPolicy:
       enabled: false
+

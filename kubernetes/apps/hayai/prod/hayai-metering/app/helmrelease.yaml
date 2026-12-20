@@ -10,10 +10,11 @@
 # artifact before the source fetched the own chart (staging
 # schema failure, 2026-12-20).
 #
-# DO NOT MERGE until the preparatory route-keep PR is merged
-# AND reconciled (helm.sh/resource-policy: keep must be in
-# the previous app-template release manifest or Helm prunes
-# the HTTPRoutes during this upgrade; staging #1301/#1303).
+# Preparatory route-keep PR casetta #1304 merged and
+# reconciled 2026-12-20 (all nine live routes verified with
+# helm.sh/resource-policy: keep), so Helm leaves the
+# HTTPRoutes in place during this upgrade for the plain
+# httproute.yaml manifests to adopt.
 #
 # No image values: chart and image versions are locked
 # together, so the chart tag in ocirepository.yaml is the

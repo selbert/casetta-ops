@@ -4,12 +4,11 @@
 # (hayai-staging); only the chart url/tag in ocirepository.yaml
 # and these values change versus the app-template era.
 #
-# Image pin is the reviewed candidate version+digest already
-# running in staging (native-v3.17.1); move it only by reviewed
-# staging pin PR, never auto-promote. repository/tag stay on
-# adjacent lines for the Renovate regex manager (that manager's
-# file pattern currently matches only the production paths --
-# extending it to staging is a separate, deliberate decision).
+# No image values: chart and image versions are locked
+# together, so the chart tag in ocirepository.yaml is the
+# single version pin and the chart defaults the image to
+# native-v<appVersion>. A release bump edits that one tag
+# only, by reviewed staging pin PR, never auto-promote.
 # No APP_ADMISSION_MAX_IN_FLIGHT_WEIGHTED_BYTES env: the chart
 # derives the admission budget as the lower of CPU and memory
 # support (700m/768Mi -> 89.6 MiB, about eight class-B).
@@ -49,12 +48,6 @@ spec:
     # One baseline replica, HPA to 2 inside the 6 CPU / 6GiB
     # staging ceiling.
     replicaCount: 1
-    # Chart default /tmp emptyDir sizeLimit 256Mi, bounded
-    # by the explicit ephemeral-storage limit below (new
-    # versus app-template, which had neither).
-    image:
-      repository: ghcr.io/selbert/hayai
-      tag: native-v3.17.1@sha256:781d629bdb042612c0da45166fbc9b16b53b02de69aba748d64cffcba9b95cf1
     deploymentAnnotations:
       reloader.stakater.com/auto: "true"
     config:

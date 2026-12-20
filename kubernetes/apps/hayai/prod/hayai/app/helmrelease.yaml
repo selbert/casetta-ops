@@ -210,6 +210,14 @@ spec:
               # Hayai 3.8.0 containing the surface is pinned above.
               # Rollback: back to "false" (app 404, routes inert).
               APP_AGENT_ENABLED: "true"
+              # Admission budget: one quarter of the 1Gi memory
+              # limit (256 MiB weighted, ~23 concurrent class-B
+              # conversions). Explicit because casetta does not use
+              # the Hayai chart derivation yet and the app default
+              # is the 768Mi value; measured 2026-12-20 heap peaked
+              # ~210 MiB per 768Mi staging replica at class-B 10/s
+              # while the old one-eighth budget refused the tail.
+              APP_ADMISSION_MAX_IN_FLIGHT_WEIGHTED_BYTES: "268435456"
               # Metering is always on in Hayai 3.14.1 (no enabled
               # switch; incomplete identity refuses startup, which
               # is why the 3.14.1 pod CrashLoopBackOff'd on

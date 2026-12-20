@@ -1,9 +1,10 @@
 # Hayai metering staging on the own hayai-metering Helm chart
 # (staging first; production follows after staging smoke).
-# HelmRelease name unchanged (hayai-metering), chartRef
-# OCIRepository name unchanged (hayai-metering-staging); only
-# the chart url/tag in ocirepository.yaml and these values
-# change versus the app-template era. Internal-only staging
+# HelmRelease name unchanged (hayai-metering). chartRef
+# points at the new hayai-metering-staging-chart source:
+# the old source name carried a stale app-template artifact
+# that raced these values (schema failure 2026-12-20).
+# Internal-only staging
 # hosts, one metering replica, bundled PostgreSQL 17.12 on
 # the existing staging PVC (claim hayai-metering; the chart
 # default 19.0 must not start on the PG17 data directory).
@@ -38,7 +39,7 @@ metadata:
 spec:
   chartRef:
     kind: OCIRepository
-    name: hayai-metering-staging
+    name: hayai-metering-staging-chart
   interval: 1h
   values:
     replicaCount: 1

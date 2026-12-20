@@ -1,8 +1,9 @@
 # Hayai staging on the own Hayai Helm chart (staging first;
 # production follows after staging smoke). HelmRelease name
-# unchanged (hayai), chartRef OCIRepository name unchanged
-# (hayai-staging); only the chart url/tag in ocirepository.yaml
-# and these values change versus the app-template era.
+# unchanged (hayai). chartRef points at the new
+# hayai-staging-chart source: the old source name carried a
+# stale app-template artifact that raced these values
+# (schema failure on metering, 2026-12-20).
 #
 # No image values: chart and image versions are locked
 # together, so the chart tag in ocirepository.yaml is the
@@ -42,7 +43,7 @@ metadata:
 spec:
   chartRef:
     kind: OCIRepository
-    name: hayai-staging
+    name: hayai-staging-chart
   interval: 1h
   values:
     # One baseline replica, HPA to 2 inside the 6 CPU / 6GiB

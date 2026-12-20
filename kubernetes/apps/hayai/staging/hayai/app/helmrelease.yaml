@@ -11,7 +11,8 @@
 # native-v<appVersion>. A release bump edits that one tag
 # only, by reviewed staging pin PR, never auto-promote.
 # Admission budget is chart-derived (min(memory/4,
-# 128 MiB/core x CPU limit) = 89.6 MiB at 700m/768Mi); no
+# 128 MiB/core x CPU limit) = 89.6 MiB at 700m/512Mi,
+# CPU-bound: memory support 128 MiB > 89.6 MiB); no
 # explicit override. Sweep #507 (2026-12-20) showed 100/112 MiB
 # explicit budgets worse than derived; default re-verification
 # follows this cleanup.
@@ -189,7 +190,10 @@ spec:
       minReplicas: 1
       maxReplicas: 2
       targetCPUUtilizationPercentage: 70
-      targetMemoryUtilizationPercentage: 75
+      # 90% of the 320Mi request = 288Mi, the same absolute
+      # threshold as 75% of the old 384Mi request, so HPA
+      # memory behaviour is unchanged by right-sizing (#507).
+      targetMemoryUtilizationPercentage: 90
       behavior:
         scaleUp:
           stabilizationWindowSeconds: 0
@@ -201,14 +205,19 @@ spec:
           stabilizationWindowSeconds: 300
           policies:
             - { type: Percent, value: 50, periodSeconds: 60 }
+    # Memory right-sized from B10 evidence (#507, 2026-12-20):
+    # pods at 100% CPU limit, working set 250-303Mi of the
+    # old 768Mi limit. 512Mi limit keeps admission CPU-bound
+    # (needs >=358Mi) and ~200Mi headroom over observed peak;
+    # native heap cap scales with the limit (~80%).
     resources:
       requests:
         cpu: 250m
-        memory: 384Mi
+        memory: 320Mi
         ephemeral-storage: 64Mi
       limits:
         cpu: 700m
-        memory: 768Mi
+        memory: 512Mi
         ephemeral-storage: 512Mi
     podSecurityContext:
       runAsNonRoot: true

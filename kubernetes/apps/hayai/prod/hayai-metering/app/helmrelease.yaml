@@ -97,10 +97,6 @@ spec:
               # Graceful shutdown window inside the 60s pod
               # termination grace period (after 5s preStop).
               QUARKUS_SHUTDOWN_TIMEOUT: 50s
-              # OTel SDK off at runtime (no collector): sampler 0 alone
-              # still let the log exporter try localhost:4318. Enterprise
-              # opt-in would set false + sampler + endpoint together.
-              QUARKUS_OTEL_SDK_DISABLED: "true"
               # Authentik API-key provisioning enabled 2026-12-15
               # after Thomas created the hayai-metering service
               # account, its least-privilege provisioner role, an
@@ -188,25 +184,14 @@ spec:
               # its entries until expiry). Plain tenant id in git,
               # never a secret.
               METERING_LICENSE_WILDCARD_ALLOWED_TENANT_IDS: hayai-operator-prod
-              # Licence chain issuer (root -> intermediate -> licence):
-              # metering fails closed with LICENSE_ISSUER_UNAVAILABLE
-              # unless all three values are present, as the operator
-              # bootstrap hit 2026-12-19 (partial chain config via
-              # wholesale envFrom). The root public key is a public
-              # trust anchor -- the same value Hayai embeds as
-              # LicenseRootKey.EMBEDDED_ROOT_PUBLIC_KEY -- so it lives
-              # in git, not 1Password, and explicit env wins over any
-              # stale METERING_LICENSE_ROOT_PUBLIC_KEY field arriving
-              # via envFrom. The intermediate key/certificate stay in
+              # Licence chain issuer (intermediate -> licence): the
+              # root public key is embedded in metering since 2.4.2
+              # (hayai-metering#182), same constant Hayai embeds, so
+              # no METERING_LICENSE_ROOT_PUBLIC_KEY env/1Password field
+              # is read any more. Intermediate key/certificate stay in
               # 1Password (original hayai-metering item, Kubernetes
-              # vault -- beware duplicate items) and are referenced
-              # explicitly, mirroring the encryption key below: a
-              # missing or misnamed field blocks the new pod visibly
-              # (old pods keep serving, maxUnavailable: 0) instead of
-              # licence issuance failing later. Rotating the root is a
-              # deliberate act: change this value and the Hayai
-              # embedded constant together.
-              METERING_LICENSE_ROOT_PUBLIC_KEY: MCowBQYDK2VwAyEANLqJhxGoI7loLtaQ3X3cPGMFABCMk8SWqBOGR+BPdik=
+              # vault -- beware duplicate items), referenced explicitly
+              # so a missing field blocks the new pod visibly.
               METERING_LICENSE_INTERMEDIATE_KEY:
                 valueFrom:
                   secretKeyRef:

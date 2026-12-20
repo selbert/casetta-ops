@@ -238,6 +238,16 @@ spec:
               APP_TENANCY_TENANT_STAGING_TENANT_10_PROD_MAX_CONCURRENT: "64"
               APP_TENANCY_TENANT_STAGING_TENANT_10_PROD_BYTES_PER_MINUTE: "17179869184"
               APP_AGENT_ENABLED: "true"
+              # Admission budget: lower of memory support (one
+              # quarter of 768Mi = 192 MiB) and CPU support
+              # (128 MiB per core x 700m = 89.6 MiB, about eight
+              # class-B conversions). Explicit because casetta
+              # does not use the Hayai chart derivation yet.
+              # Memory-only sizing admitted seventeen and
+              # collapsed class-B 10/s on saturated CPU
+              # (592/1181, p95 9.44 s, 2026-12-20) while heap
+              # peaked ~210 MiB; eight matches the good run.
+              APP_ADMISSION_MAX_IN_FLIGHT_WEIGHTED_BYTES: "93952409"
               # In-cluster service DNS: metering-staging.devtom.ch is LAN-DNS only.
               APP_METERING_CENTRAL_URL: http://hayai-metering-app.hayai-staging.svc.cluster.local:8080
               APP_METERING_EXPECTED_ENVIRONMENT: prod

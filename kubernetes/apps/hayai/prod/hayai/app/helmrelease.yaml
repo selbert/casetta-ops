@@ -134,11 +134,7 @@ spec:
               # Graceful shutdown window inside the 60s pod
               # termination grace period (after 5s preStop).
               QUARKUS_SHUTDOWN_TIMEOUT: 50s
-              # OTel SDK off at runtime (no collector): sampler 0 alone
-              # still let the log exporter try localhost:4318. Enterprise
-              # opt-in would set false + sampler + endpoint together.
-              QUARKUS_OTEL_SDK_DISABLED: "true"
-              # Tenancy enforce, direct (no real users yet). The app
+              # Tenancy always enforced (no mode switch since Hayai 3.15), direct (no real users yet). The app
               # trusts only gateway-asserted X-Hayai-* headers (see
               # securitypolicy.yaml); NetworkPolicy admits only
               # envoy-external. Registry: operator tenant plus the
@@ -150,7 +146,6 @@ spec:
               # Authentik groups/attributes/service accounts;
               # machine tenants bind credential-ids instead of
               # allow-any-credential.
-              APP_TENANCY_MODE: enforce
               # No APP_TENANCY_TRUSTED_ISSUERS / EXPECTED_AUDIENCE(S):
               # token validation (signature, iss, aud, expiry) is the
               # gateway's job -- the jwt providers in

@@ -116,6 +116,10 @@ spec:
                     name: hayai-staging-metering-secret
                     key: METERING_INSTANCE_SECRET_ENCRYPTION_KEY
               # Licence chain, explicit secretKeyRef (not only envFrom):
+              # METERING_LICENSE_ROOT_PUBLIC_KEY + QUARKUS_OTEL_SDK_DISABLED
+              # above stay only while staging metering is 2.4.1; remove
+              # both (and the 1Password root field) with the 2.4.2+ pin,
+              # where the root is embedded and OTel is off by default.
               # root-signed staging intermediate from 1Password item
               # hayai-staging-metering. Missing field blocks the pod
               # visibly instead of LICENSE_ISSUER_UNAVAILABLE later.

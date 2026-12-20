@@ -3,5 +3,11 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: network
+  labels:
+    # https-redirect HTTPRoute lives here and attaches to both
+    # gateways. Inert until allowedRoutes switches to Selector
+    # (casetta #531 gateway stage).
+    casetta.dev/envoy-external-routes: "true"
+    casetta.dev/envoy-internal-routes: "true"
   annotations:
     kustomize.toolkit.fluxcd.io/prune: disabled

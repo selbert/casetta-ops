@@ -1,0 +1,37 @@
+---
+# Hayai prod egress default-deny (#531), derived from helmrelease.yaml:
+# the only outbound dependency configured is metering over in-cluster
+# service DNS (APP_METERING_CENTRAL_URL=
+# http://hayai-metering-app.work.svc.cluster.local:8080); OTel SDK is
+# disabled, no SMTP/OAuth-client/external URL is configured. Replies to
+# envoy-external/Prometheus ingress are stateful and need no egress rule.
+# Image pulls (GHCR), Flux, ARC and the Cloudflare tunnel run outside
+# this pod and are unaffected. Kubelet probes are ingress, unaffected.
+# NOTE: the metering selector also matches metering Postgres pods;
+# nothing listens on 8080 there. Tighten with the app-template
+# controller label only after verifying live pod labels (REPORT.md).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: hayai-egress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: hayai
+  policyTypes: [Egress]
+  egress:
+    # Cluster DNS only (kube-system), for the metering service name.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    # Metering usage/licence calls, same namespace, app port only.
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: hayai-metering
+      ports:
+        - { protocol: TCP, port: 8080 }

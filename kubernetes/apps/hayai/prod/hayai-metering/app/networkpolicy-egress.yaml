@@ -1,0 +1,57 @@
+---
+# Metering prod egress default-deny (#531), derived from
+# helmrelease.yaml: Postgres JDBC (hayai-metering-postgres:5432) and
+# the Authentik provisioning API at https://auth.hayai.ch
+# (METERING_AUTHENTIK_BASE_URL). Portal e-mail is sent by Authentik
+# (recovery e-mail stage), not by metering; OTel SDK is disabled.
+# auth.hayai.ch resolves publicly via Cloudflare, so stage 1 allows
+# TCP/443 to public addresses only, explicitly excluding the pod CIDR
+# (10.42.0.0/16, cilium ipv4NativeRoutingCIDR) and the LAN
+# (192.168.0.0/16, gateway LB IPs 192.168.4.8/9): no lateral movement
+# into cluster or LAN on any port. Stage 2 (REPORT.md) replaces the
+# ipBlock with a Cilium toFQDNs rule for auth.hayai.ch after flow
+# observation. Replies to ingress are stateful, no rule needed.
+# CAVEAT: this selector matches metering app AND Postgres pods (same
+# label as the existing ingress policy), so Postgres also receives
+# DNS/5432/443-public egress. That is broader than ideal but cannot
+# break anything; splitting app/Postgres needs live label verification
+# (REPORT.md) before a selector change. Wholesale envFrom secret could
+# in principle carry an undocumented outbound URL: check secret KEY
+# NAMES only before applying (REPORT.md).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: hayai-metering-egress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: hayai-metering
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    # App -> Postgres (and harmlessly Postgres -> app pods on 5432,
+    # where nothing listens).
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: hayai-metering
+      ports:
+        - { protocol: TCP, port: 5432 }
+    # Authentik API via public DNS/Cloudflare path, HTTPS only,
+    # never to pod CIDR or LAN.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.42.0.0/16
+              - 192.168.0.0/16
+              - 172.16.0.0/12
+              - 10.0.0.0/8
+      ports:
+        - { protocol: TCP, port: 443 }

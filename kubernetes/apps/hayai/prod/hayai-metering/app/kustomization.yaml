@@ -7,6 +7,7 @@ resources:
   - ./externalsecret.yaml
   - ./externalsecret-oidc.yaml
   - ./networkpolicy.yaml
+  - ./networkpolicy-egress.yaml
   - ./securitypolicy.yaml
   - ./httproutefilter.yaml
   - ./backendtrafficpolicy.yaml

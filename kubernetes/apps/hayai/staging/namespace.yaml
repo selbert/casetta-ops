@@ -6,5 +6,9 @@ metadata:
   labels:
     hayai.ch/environment: staging
     hayai.ch/data-classification: synthetic-only
+    # Inert until envoy-internal allowedRoutes switches to Selector
+    # (casetta #531 gateway stage). Staging must never get the
+    # envoy-external label.
+    casetta.dev/envoy-internal-routes: "true"
   annotations:
     kustomize.toolkit.fluxcd.io/prune: disabled

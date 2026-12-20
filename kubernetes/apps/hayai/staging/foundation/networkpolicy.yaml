@@ -1,4 +1,13 @@
 ---
+# Port-scoped same-namespace traffic (casetta #531): previously
+# same-namespace ingress/egress allowed ALL ports, and because
+# NetworkPolicies union, per-app ingress policies could never
+# restrict anything. Now limited to pod ports the staging stack
+# uses: 8080 hayai/metering, 9000 authentik server, 5432 postgres,
+# 6379 authentik redis, 1025 mailpit SMTP, 8025 mailpit UI/API.
+# 5432/6379 are chart defaults not pinned in HelmReleases: verify
+# live ports first (commands in PR); staging smoke/seed fails
+# visibly if wrong and rollback is reverting this one file.
 # Staging isolation (hayai#511): synthetic staging pods may talk to
 # each other and to cluster DNS, and may be reached by the internal
 # Envoy data plane and Prometheus. Everything else is denied in both
@@ -17,6 +26,13 @@ spec:
     # Authentik/metering -> Mailpit SMTP, apps -> their databases.
     - from:
         - podSelector: {}
+      ports:
+        - { protocol: TCP, port: 8080 }
+        - { protocol: TCP, port: 9000 }
+        - { protocol: TCP, port: 5432 }
+        - { protocol: TCP, port: 6379 }
+        - { protocol: TCP, port: 1025 }
+        - { protocol: TCP, port: 8025 }
     # Internal gateway only (auth/app/admin/portal/metering staging
     # hostnames). No envoy-external, no public hostname, no tunnel.
     # Policy ports are POD ports after Service translation, not
@@ -61,6 +77,13 @@ spec:
   egress:
     - to:
         - podSelector: {}
+      ports:
+        - { protocol: TCP, port: 8080 }
+        - { protocol: TCP, port: 9000 }
+        - { protocol: TCP, port: 5432 }
+        - { protocol: TCP, port: 6379 }
+        - { protocol: TCP, port: 1025 }
+        - { protocol: TCP, port: 8025 }
     # Internal gateway only, for smoke checks against
     # *-staging.devtom.ch. Jobs resolve the envoy-internal Service
     # DNS name (envoy-internal.network.svc.cluster.local:443) and

@@ -1,13 +1,25 @@
----
+# Own chart, production. Fresh source name (not the
+# app-template era `hayai-metering` source): reusing the old
+# source name let the HelmRelease reconcile against its
+# stale app-template artifact before this source fetched
+# the own chart, pairing new values with the old chart
+# schema (staging, 2026-12-20). A fresh source has no stale
+# artifact, so the release waits for the own chart instead.
+# This chart tag is the single version pin (image defaults
+# to native-v<appVersion>); production pins move by reviewed
+# PR only after staging smoke, never auto-promote. Never pin
+# 2.5.0: it has no native image.
+# Chart package is public on GHCR (verified anonymous pull
+# 2026-12-20); Flux pulls anonymously.
 apiVersion: source.toolkit.fluxcd.io/v1
 kind: OCIRepository
 metadata:
-  name: hayai-metering
+  name: hayai-metering-prod-chart
 spec:
   interval: 15m
   layerSelector:
     mediaType: application/vnd.cncf.helm.chart.content.v1.tar+gzip
     operation: copy
   ref:
-    tag: 5.4.0
-  url: oci://ghcr.io/bjw-s-labs/helm/app-template
+    tag: 2.5.1
+  url: oci://ghcr.io/selbert/charts/hayai-metering

@@ -1,0 +1,172 @@
+# Exact HTTPRoutes extracted from the app-template `route:` values
+# of the previous hayai production HelmRelease. Same route names
+# (the old forceRename values), annotations, hostnames, parentRefs,
+# rules and filters; the only change is the backend: Service hayai
+# port 8080 (own chart) instead of app-template identifier `app`.
+# The chart's own httpRoute/ingress rendering is disabled in
+# helmrelease.yaml so these plain manifests stay the single source
+# of truth, next to securitypolicy.yaml / httproutefilter.yaml
+# which target these route names unchanged. No
+# helm.sh/resource-policy: keep here: that annotation only protects
+# routes when present in the previous Helm release manifest, which
+# the preparatory PR adds to the app-template values before this
+# switch merges (staging lesson, casetta #1301/#1303).
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: hayai-external
+  namespace: work
+  annotations:
+    gatus.home-operations.com/endpoint: "group: external\nconditions: [\"[STATUS] == 302\"]\nclient:\n  dns-resolver: tcp://1.1.1.1:53\n  ignore-redirect: true"
+spec:
+  parentRefs:
+  - name: envoy-external
+    namespace: network
+  hostnames:
+  - app.hayai.ch
+  rules:
+  - matches:
+    - path:
+        type: Exact
+        value: /q/openapi
+    - path:
+        type: Exact
+        value: /q/health
+    backendRefs:
+    - port: 8080
+      name: hayai
+    filters: &id001
+    - type: RequestHeaderModifier
+      requestHeaderModifier:
+        remove:
+        - X-Hayai-Tenant-Id
+        - X-Hayai-Company-Id
+        - X-Hayai-Environment
+        - X-Hayai-Customer-Tenant-Id
+        - X-Hayai-Customer-Tenant-Ids
+        - X-Hayai-Customer-Company-Id
+        - X-Hayai-Customer-Environment
+        - X-Hayai-Credential-Id
+        - X-Hayai-Scopes
+        - X-Hayai-Issuer
+        - X-Hayai-Audience
+        - X-Hayai-Gateway-Assertion
+        - X-Hayai-Actor-Name
+        - X-Hayai-Actor-Email
+        - X-Hayai-Actor-Username
+        - x-auth-subject
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /q
+    filters:
+    - type: RequestRedirect
+      requestRedirect:
+        path:
+          type: ReplaceFullPath
+          replaceFullPath: /
+        statusCode: 302
+  - backendRefs:
+    - port: 8080
+      name: hayai
+    filters: *id001
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: hayai-browser-api
+  namespace: work
+  annotations:
+    gatus.home-operations.com/endpoint: "group: external\nconditions: [\"[STATUS] == 401\"]\nclient:\n  dns-resolver: tcp://1.1.1.1:53"
+spec:
+  parentRefs:
+  - name: envoy-external
+    namespace: network
+  hostnames:
+  - app.hayai.ch
+  rules:
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /api
+      headers:
+      - name: Cookie
+        type: RegularExpression
+        value: .*oidc-access-token[^=;]*=.*
+    backendRefs:
+    - port: 8080
+      name: hayai
+    filters:
+    - type: RequestHeaderModifier
+      requestHeaderModifier:
+        remove:
+        - X-Hayai-Customer-Tenant-Id
+        - X-Hayai-Customer-Tenant-Ids
+        - X-Hayai-Customer-Company-Id
+        - X-Hayai-Customer-Environment
+        - X-Hayai-Issuer
+        - X-Hayai-Audience
+        - X-Hayai-Gateway-Assertion
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: hayai-api
+  namespace: work
+  annotations:
+    gatus.home-operations.com/endpoint: "group: external\nconditions: [\"[STATUS] == 401\"]\nclient:\n  dns-resolver: tcp://1.1.1.1:53"
+spec:
+  parentRefs:
+  - name: envoy-external
+    namespace: network
+  hostnames:
+  - app.hayai.ch
+  rules:
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /api
+      headers:
+      - name: Authorization
+        type: RegularExpression
+        value: .+
+    backendRefs:
+    - port: 8080
+      name: hayai
+    filters:
+    - type: RequestHeaderModifier
+      requestHeaderModifier:
+        remove:
+        - X-Hayai-Customer-Tenant-Id
+        - X-Hayai-Customer-Tenant-Ids
+        - X-Hayai-Customer-Company-Id
+        - X-Hayai-Customer-Environment
+        - X-Hayai-Issuer
+        - X-Hayai-Audience
+        - X-Hayai-Gateway-Assertion
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: hayai-api-anonymous
+  namespace: work
+  annotations:
+    gatus.home-operations.com/endpoint: "group: external\nconditions: [\"[STATUS] == 401\"]\nclient:\n  dns-resolver: tcp://1.1.1.1:53"
+spec:
+  parentRefs:
+  - name: envoy-external
+    namespace: network
+  hostnames:
+  - app.hayai.ch
+  rules:
+  - matches:
+    - path:
+        type: PathPrefix
+        value: /api
+    filters:
+    - type: ExtensionRef
+      extensionRef:
+        group: gateway.envoyproxy.io
+        kind: HTTPRouteFilter
+        name: hayai-api-unauthorized

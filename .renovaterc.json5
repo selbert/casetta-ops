@@ -36,21 +36,24 @@
   },
   customManagers: [
     {
-      // Hayai images use split repository/tag values nested under the
-      // app-template controller, which the flux manager does not extract
-      // (Dependency Dashboard #800 lists only postgres from the metering
-      // HelmRelease). This manager is the release-pin automation from
-      // hayai#397: Renovate prepares the pin PR, Thomas merges manually.
-      description: "Hayai native release image pins",
+      // Hayai production runs the own Helm charts; chart and image
+      // versions are locked together and the chart tag in the prod
+      // OCIRepository is the single version pin (no image values in
+      // the HelmRelease). This manager is the release-pin automation
+      // from hayai#397: Renovate prepares the prod chart-tag PR,
+      // Thomas merges manually only after the same version passed
+      // staging smoke. Staging chart pins stay manual reviewed PRs
+      // (no auto-promotion staging -> prod).
+      description: "Hayai production chart release pins",
       customType: "regex",
       managerFilePatterns: [
-        "/kubernetes/apps/hayai/prod/hayai(-metering)?/app/helmrelease\\.ya?ml$/",
+        "/kubernetes/apps/hayai/prod/hayai(-metering)?/app/ocirepository\\.ya?ml$/",
       ],
       matchStrings: [
-        "repository:\\s*(?<depName>ghcr\\.io/selbert/hayai(?:-metering)?)\\s*\\n(?:\\s*#[^\\n]*\\n)*\\s*tag:\\s*(?<currentValue>native-v\\d+\\.\\d+\\.\\d+)(?:@(?<currentDigest>sha256:[a-f0-9]{64}))?",
+        "tag:\\s*(?<currentValue>\\d+\\.\\d+\\.\\d+)\\s*\\n\\s*url:\\s*oci://(?<depName>ghcr\\.io/selbert/charts/hayai(?:-metering)?)",
       ],
       datasourceTemplate: "docker",
-      versioningTemplate: "regex:^native-v(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$",
+      versioningTemplate: "semver",
     },
     {
       description: "Process container images inside MutatingAdmissionPolicy CEL expressions",
@@ -163,33 +166,34 @@
       automerge: true,
     },
 
-    // Hayai release pins (hayai#397): prepare immediately on image
+    // Hayai release pins (hayai#397): prepare immediately on chart
     // publish instead of the weekend schedule, one PR per application,
-    // digest-pinned, never automerged. Thomas merges casetta pins
-    // manually after checking the release; rollback is the previous
-    // tag@digest in git history / the pin PR diff.
+    // tag-pinned (chart tag = image version, no digest in values),
+    // never automerged. Thomas merges casetta pins manually only
+    // after the same version passed staging smoke; rollback is the
+    // previous chart tag in git history / the pin PR diff.
     {
       description: "Hayai release pin: manual merge, immediate",
-      matchManagers: ["custom.regex"],
-      matchPackageNames: ["ghcr.io/selbert/hayai"],
+      matchManagers: ["custom.regex", "flux"],
+      matchPackageNames: ["ghcr.io/selbert/charts/hayai"],
       groupName: "hayai-release-pin",
       schedule: ["at any time"],
       minimumReleaseAge: null,
       automerge: false,
-      pinDigests: true,
+      pinDigests: false,
       separateMajorMinor: false,
       separateMinorPatch: false,
       separateMultipleMajor: false,
     },
     {
       description: "Hayai metering release pin: manual merge, immediate",
-      matchManagers: ["custom.regex"],
-      matchPackageNames: ["ghcr.io/selbert/hayai-metering"],
+      matchManagers: ["custom.regex", "flux"],
+      matchPackageNames: ["ghcr.io/selbert/charts/hayai-metering"],
       groupName: "hayai-metering-release-pin",
       schedule: ["at any time"],
       minimumReleaseAge: null,
       automerge: false,
-      pinDigests: true,
+      pinDigests: false,
       separateMajorMinor: false,
       separateMinorPatch: false,
       separateMultipleMajor: false,

@@ -4,6 +4,7 @@ kind: Kustomization
 resources:
   - ./helmrelease.yaml
   - ./ocirepository.yaml
+  - ./httproute.yaml
   - ./externalsecret.yaml
   - ./externalsecret-oidc.yaml
   - ./networkpolicy.yaml

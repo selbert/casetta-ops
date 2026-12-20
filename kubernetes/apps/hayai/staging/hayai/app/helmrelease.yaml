@@ -120,7 +120,7 @@ spec:
           app:
             image:
               repository: ghcr.io/selbert/hayai
-              tag: native-v3.17.0@sha256:33fdd141e7901d6c73db638cfcb83053b13b211c2d60d5bfe00c8049666ffa0b
+              tag: native-v3.17.1@sha256:781d629bdb042612c0da45166fbc9b16b53b02de69aba748d64cffcba9b95cf1
             env:
               TZ: Europe/Zurich
               QUARKUS_SHUTDOWN_TIMEOUT: 50s

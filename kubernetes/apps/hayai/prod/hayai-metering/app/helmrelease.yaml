@@ -420,6 +420,10 @@ spec:
           metadata:
             namespace: work
             annotations:
+              # Preparatory Helm-migration step: keep in the previous
+              # (app-template) release manifest, else Helm prunes the
+              # routes on own-chart upgrade (staging #1301/#1303).
+              helm.sh/resource-policy: keep
               gatus.home-operations.com/endpoint: "group: external\nclient:\n  dns-resolver: tcp://1.1.1.1:53"
           spec:
             parentRefs:
@@ -572,6 +576,8 @@ spec:
           kind: HTTPRoute
           metadata:
             namespace: work
+            annotations:
+              helm.sh/resource-policy: keep
           spec:
             parentRefs:
               - group: gateway.networking.k8s.io
@@ -630,6 +636,10 @@ spec:
           metadata:
             namespace: work
             annotations:
+              # Preparatory Helm-migration step: keep in the previous
+              # (app-template) release manifest, else Helm prunes the
+              # routes on own-chart upgrade (staging #1301/#1303).
+              helm.sh/resource-policy: keep
               gatus.home-operations.com/endpoint: "group: external\nclient:\n  dns-resolver: tcp://1.1.1.1:53"
           spec:
             parentRefs:
@@ -692,6 +702,8 @@ spec:
           kind: HTTPRoute
           metadata:
             namespace: work
+            annotations:
+              helm.sh/resource-policy: keep
           spec:
             parentRefs:
               - group: gateway.networking.k8s.io
@@ -801,6 +813,10 @@ spec:
           metadata:
             namespace: work
             annotations:
+              # Preparatory Helm-migration step: keep in the previous
+              # (app-template) release manifest, else Helm prunes the
+              # routes on own-chart upgrade (staging #1301/#1303).
+              helm.sh/resource-policy: keep
               gatus.home-operations.com/endpoint:
                 "group: external\nconditions: [\"[STATUS] == 404\"]\nclient:\n\
                 \  dns-resolver: tcp://1.1.1.1:53"

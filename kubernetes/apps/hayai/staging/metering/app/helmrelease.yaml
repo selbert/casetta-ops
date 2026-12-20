@@ -62,14 +62,12 @@ spec:
           app:
             image:
               repository: ghcr.io/selbert/hayai-metering
-              tag: native-v2.4.1@sha256:2733ecf529769e651e00cf4d30fc68ba998dc5f7a63df1ae83cf5561518bd0ac
+              tag: native-v2.4.3@sha256:3d1ef19f0f49cbdbc4b610b165b22e2e9011fcea6d5725a20288cc6527ad6701
             env:
               TZ: Europe/Zurich
               QUARKUS_SHUTDOWN_TIMEOUT: 50s
-              # OTel SDK off at runtime (no collector): sampler 0 alone
-              # still let the log exporter try localhost:4318. Enterprise
-              # opt-in would set false + sampler + endpoint together.
-              QUARKUS_OTEL_SDK_DISABLED: "true"
+              # OTel is off by default in metering properties since
+              # 2.4.2; no QUARKUS_OTEL_SDK_DISABLED env needed.
               METERING_AUTHENTIK_MODE: http
               # In-cluster service DNS: auth-staging.devtom.ch is LAN-DNS only.
               METERING_AUTHENTIK_BASE_URL: http://authentik-staging-server.hayai-staging.svc.cluster.local:80
@@ -116,11 +114,11 @@ spec:
                     name: hayai-staging-metering-secret
                     key: METERING_INSTANCE_SECRET_ENCRYPTION_KEY
               # Licence chain, explicit secretKeyRef (not only envFrom):
-              # METERING_LICENSE_ROOT_PUBLIC_KEY + QUARKUS_OTEL_SDK_DISABLED
-              # above stay only while staging metering is 2.4.1; remove
-              # both (and the 1Password root field) with the 2.4.2+ pin,
-              # where the root is embedded and OTel is off by default.
-              # root-signed staging intermediate from 1Password item
+              # root public key is embedded in metering since 2.4.2, so
+              # no METERING_LICENSE_ROOT_PUBLIC_KEY env (the 1Password
+              # field can be deleted after this pin merges; deleting it
+              # before would block the still-running 2.4.1 pod).
+              # Root-signed staging intermediate from 1Password item
               # hayai-staging-metering. Missing field blocks the pod
               # visibly instead of LICENSE_ISSUER_UNAVAILABLE later.
               METERING_LICENSE_INTERMEDIATE_KEY:
@@ -133,11 +131,6 @@ spec:
                   secretKeyRef:
                     name: hayai-staging-metering-secret
                     key: METERING_LICENSE_INTERMEDIATE_CERTIFICATE
-              METERING_LICENSE_ROOT_PUBLIC_KEY:
-                valueFrom:
-                  secretKeyRef:
-                    name: hayai-staging-metering-secret
-                    key: METERING_LICENSE_ROOT_PUBLIC_KEY
             envFrom:
               - secretRef:
                   name: hayai-staging-metering-secret

@@ -91,7 +91,7 @@ spec:
               repository: ghcr.io/selbert/hayai-metering
               # Native release pin (tag@digest). Renovate prepares
               # update PRs immediately; merge manually only.
-              tag: native-v2.4.2@sha256:c99aa867dec135bdbd03e784b298fc26b7081bc3286cbecea7d52ea4baba9060
+              tag: native-v2.4.3@sha256:3d1ef19f0f49cbdbc4b610b165b22e2e9011fcea6d5725a20288cc6527ad6701
             env:
               TZ: Europe/Zurich
               # Graceful shutdown window inside the 60s pod

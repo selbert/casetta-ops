@@ -1,0 +1,405 @@
+# Exact HTTPRoutes extracted from the app-template rawResources
+# of the previous hayai-metering staging HelmRelease. Same route
+# names, hostnames, parentRefs, rules (including rule names and
+# timeouts) and filters; the only change is the backend Service
+# name: hayai-metering-app port 8080 (preserved via
+# service.name on the own chart), as before.
+# The chart's own
+# httpRoute/ingress rendering is disabled in helmrelease.yaml so
+# these plain manifests stay the single source of truth, next to
+# securitypolicy.yaml / backendtrafficpolicy.yaml /
+# httproutefilter.yaml which target these route names unchanged.
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  namespace: hayai-staging
+  annotations:
+    helm.sh/resource-policy: keep
+  name: hayai-staging-metering-operator
+spec:
+  parentRefs:
+    - name: envoy-internal
+      namespace: network
+  hostnames:
+    - admin-staging.devtom.ch
+  rules:
+    - name: oauth2
+      matches:
+        - path:
+            type: PathPrefix
+            value: /oauth2
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove:
+              - X-Hayai-Operator-Id
+              - X-Hayai-Operator-Email
+              - X-Hayai-Operator-Name
+              - X-Hayai-Operator-Username
+              - X-Hayai-Operator-Groups
+              - X-Hayai-Customer-Id
+              - X-Hayai-Customer-Email
+              - X-Hayai-Customer-Name
+              - X-Hayai-Customer-Username
+              - X-Hayai-Customer-Tenant-Id
+              - X-Hayai-Customer-Tenant-Ids
+              - X-Hayai-Customer-Company-Id
+              - X-Hayai-Customer-Environment
+              - X-Hayai-Customer-Groups
+              - X-Hayai-Gateway-Assertion
+              - X-Admin-Token
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: hayai-metering-app
+          namespace: hayai-staging
+          port: 8080
+          weight: 1
+          filters:
+            - type: RequestHeaderModifier
+              requestHeaderModifier:
+                remove:
+                  - X-Hayai-Tenant-Id
+                  - X-Hayai-Company-Id
+                  - X-Hayai-Environment
+                  - Authorization
+    - name: operator
+      timeouts:
+        request: 120s
+        backendRequest: 120s
+      matches:
+        - path:
+            type: Exact
+            value: /
+        - path:
+            type: PathPrefix
+            value: /customers
+        - path:
+            type: PathPrefix
+            value: /licenses
+        - path:
+            type: PathPrefix
+            value: /instances
+        - path:
+            type: PathPrefix
+            value: /api-keys
+        - path:
+            type: PathPrefix
+            value: /billing
+        - path:
+            type: PathPrefix
+            value: /expiry
+        - path:
+            type: PathPrefix
+            value: /audit
+        - path:
+            type: PathPrefix
+            value: /settings
+        - path:
+            type: PathPrefix
+            value: /agent
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove:
+              - X-Hayai-Customer-Id
+              - X-Hayai-Customer-Email
+              - X-Hayai-Customer-Name
+              - X-Hayai-Customer-Username
+              - X-Hayai-Customer-Tenant-Id
+              - X-Hayai-Customer-Tenant-Ids
+              - X-Hayai-Customer-Company-Id
+              - X-Hayai-Customer-Environment
+              - X-Hayai-Tenant-Id
+              - X-Hayai-Company-Id
+              - X-Hayai-Environment
+              - X-Hayai-Customer-Groups
+              - X-Admin-Token
+              - Authorization
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: hayai-staging-metering-operator-assertion
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: hayai-metering-app
+          namespace: hayai-staging
+          port: 8080
+          weight: 1
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  namespace: hayai-staging
+  annotations:
+    helm.sh/resource-policy: keep
+  name: hayai-staging-metering-operator-favicon
+spec:
+  parentRefs:
+    - name: envoy-internal
+      namespace: network
+  hostnames:
+    - admin-staging.devtom.ch
+  rules:
+    - name: favicon
+      matches:
+        - path:
+            type: Exact
+            value: /favicon.svg
+          method: GET
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove:
+              - X-Hayai-Operator-Id
+              - X-Hayai-Operator-Email
+              - X-Hayai-Operator-Name
+              - X-Hayai-Operator-Username
+              - X-Hayai-Operator-Groups
+              - X-Hayai-Customer-Id
+              - X-Hayai-Customer-Email
+              - X-Hayai-Customer-Name
+              - X-Hayai-Customer-Username
+              - X-Hayai-Customer-Tenant-Id
+              - X-Hayai-Customer-Tenant-Ids
+              - X-Hayai-Customer-Company-Id
+              - X-Hayai-Customer-Environment
+              - X-Hayai-Customer-Groups
+              - X-Hayai-Gateway-Assertion
+              - X-Admin-Token
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: hayai-metering-app
+          namespace: hayai-staging
+          port: 8080
+          weight: 1
+          filters:
+            - type: RequestHeaderModifier
+              requestHeaderModifier:
+                remove:
+                  - X-Hayai-Tenant-Id
+                  - X-Hayai-Company-Id
+                  - X-Hayai-Environment
+                  - Authorization
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  namespace: hayai-staging
+  annotations:
+    helm.sh/resource-policy: keep
+  name: hayai-staging-portal-public
+spec:
+  parentRefs:
+    - name: envoy-internal
+      namespace: network
+  hostnames:
+    - portal-staging.devtom.ch
+  rules:
+    - name: public-root
+      matches:
+        - path:
+            type: Exact
+            value: /
+          method: GET
+        - path:
+            type: Exact
+            value: /favicon.svg
+          method: GET
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove:
+              - X-Hayai-Operator-Id
+              - X-Hayai-Operator-Email
+              - X-Hayai-Operator-Name
+              - X-Hayai-Operator-Username
+              - X-Hayai-Operator-Groups
+              - X-Hayai-Customer-Id
+              - X-Hayai-Customer-Email
+              - X-Hayai-Customer-Name
+              - X-Hayai-Customer-Username
+              - X-Hayai-Customer-Tenant-Id
+              - X-Hayai-Customer-Tenant-Ids
+              - X-Hayai-Customer-Company-Id
+              - X-Hayai-Customer-Environment
+              - X-Hayai-Customer-Groups
+              - X-Hayai-Gateway-Assertion
+              - X-Admin-Token
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: hayai-metering-app
+          namespace: hayai-staging
+          port: 8080
+          weight: 1
+          filters:
+            - type: RequestHeaderModifier
+              requestHeaderModifier:
+                remove:
+                  - X-Hayai-Tenant-Id
+                  - X-Hayai-Company-Id
+                  - X-Hayai-Environment
+                  - Authorization
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  namespace: hayai-staging
+  annotations:
+    helm.sh/resource-policy: keep
+  name: hayai-staging-portal
+spec:
+  parentRefs:
+    - name: envoy-internal
+      namespace: network
+  hostnames:
+    - portal-staging.devtom.ch
+  rules:
+    - name: oauth2
+      matches:
+        - path:
+            type: PathPrefix
+            value: /oauth2
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove:
+              - X-Hayai-Operator-Id
+              - X-Hayai-Operator-Email
+              - X-Hayai-Operator-Name
+              - X-Hayai-Operator-Username
+              - X-Hayai-Operator-Groups
+              - X-Hayai-Customer-Id
+              - X-Hayai-Customer-Email
+              - X-Hayai-Customer-Name
+              - X-Hayai-Customer-Username
+              - X-Hayai-Customer-Tenant-Id
+              - X-Hayai-Customer-Tenant-Ids
+              - X-Hayai-Customer-Company-Id
+              - X-Hayai-Customer-Environment
+              - X-Hayai-Customer-Groups
+              - X-Hayai-Gateway-Assertion
+              - X-Admin-Token
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: hayai-metering-app
+          namespace: hayai-staging
+          port: 8080
+          weight: 1
+          filters:
+            - type: RequestHeaderModifier
+              requestHeaderModifier:
+                remove:
+                  - X-Hayai-Tenant-Id
+                  - X-Hayai-Company-Id
+                  - X-Hayai-Environment
+                  - Authorization
+    - name: console
+      timeouts:
+        request: 120s
+        backendRequest: 120s
+      matches:
+        - path:
+            type: PathPrefix
+            value: /console
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove:
+              - X-Hayai-Operator-Id
+              - X-Hayai-Operator-Email
+              - X-Hayai-Operator-Name
+              - X-Hayai-Operator-Username
+              - X-Hayai-Operator-Groups
+              - X-Hayai-Tenant-Id
+              - X-Hayai-Company-Id
+              - X-Hayai-Environment
+              - X-Admin-Token
+              - Authorization
+        - type: ExtensionRef
+          extensionRef:
+            group: gateway.envoyproxy.io
+            kind: HTTPRouteFilter
+            name: hayai-staging-portal-assertion
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: hayai-metering-app
+          namespace: hayai-staging
+          port: 8080
+          weight: 1
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  namespace: hayai-staging
+  annotations:
+    helm.sh/resource-policy: keep
+  name: hayai-staging-metering-machine
+spec:
+  parentRefs:
+    - name: envoy-internal
+      namespace: network
+  hostnames:
+    - metering-staging.devtom.ch
+  rules:
+    - name: machine
+      matches:
+        - path:
+            type: Exact
+            value: /api/v1/usage-events:batch
+          method: POST
+        - path:
+            type: Exact
+            value: /api/v1/heartbeats
+          method: POST
+        - path:
+            type: Exact
+            value: /api/v1/licenses/revalidate
+          method: POST
+        - path:
+            type: Exact
+            value: /api/v1/licenses/fetch
+          method: POST
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove:
+              - X-Hayai-Operator-Id
+              - X-Hayai-Operator-Email
+              - X-Hayai-Operator-Name
+              - X-Hayai-Operator-Username
+              - X-Hayai-Operator-Groups
+              - X-Hayai-Customer-Id
+              - X-Hayai-Customer-Email
+              - X-Hayai-Customer-Name
+              - X-Hayai-Customer-Username
+              - X-Hayai-Customer-Tenant-Id
+              - X-Hayai-Customer-Tenant-Ids
+              - X-Hayai-Customer-Company-Id
+              - X-Hayai-Customer-Environment
+              - X-Hayai-Customer-Groups
+              - X-Hayai-Gateway-Assertion
+              - X-Admin-Token
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: hayai-metering-app
+          namespace: hayai-staging
+          port: 8080
+          weight: 1
+          filters:
+            - type: RequestHeaderModifier
+              requestHeaderModifier:
+                remove:
+                  - X-Hayai-Tenant-Id
+                  - X-Hayai-Company-Id
+                  - X-Hayai-Environment
+                  - Authorization
+                  - Cookie

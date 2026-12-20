@@ -332,7 +332,7 @@ def ensure_recovery_stage():
         containers = (current.get("spec", {}).get("template", {})
                       .get("spec", {}).get("containers", []))
         for container in containers:
-            if container.get("name") != "app":
+            if container.get("name") != "hayai-metering":
                 continue
             for env in container.get("env", []):
                 if (env.get("name") ==
@@ -349,7 +349,7 @@ def ensure_recovery_stage():
     # containers/env by name, keeping image and existing env.
     status, body = k8s("PATCH", deploy, {
         "spec": {"template": {"spec": {"containers": [{
-            "name": "app",
+            "name": "hayai-metering",  # own-chart container name (was app under app-template)
             "env": [{"name": "METERING_AUTHENTIK_PORTAL_RECOVERY_EMAIL_STAGE",
                      "value": pk}]}]}}}},
         content_type="application/strategic-merge-patch+json")

@@ -10,14 +10,11 @@
 # single version pin and the chart defaults the image to
 # native-v<appVersion>. A release bump edits that one tag
 # only, by reviewed staging pin PR, never auto-promote.
-# TEMPORARY admission budget sweep experiment (#507,
-# 2026-12-20): explicit budget 100 MiB (104857600) instead of
-# the derived 89.6 MiB (700m/768Mi, 128 MiB/core). Step 1 at
-# 112 MiB was past the knee (B10 61.0%, p95 5.38s vs baseline
-# 90.6%, p95 2.31s); 100 MiB is the middle value. Remove
-# config.admissionMaxInFlightWeightedBytes after the sweep;
-# derived budget is the permanent state.
-# Plan: workspace/planning/admission-budget-sweep-2026-12-20.md
+# Admission budget is chart-derived (min(memory/4,
+# 128 MiB/core x CPU limit) = 89.6 MiB at 700m/768Mi); no
+# explicit override. Sweep #507 (2026-12-20) showed 100/112 MiB
+# explicit budgets worse than derived; default re-verification
+# follows this cleanup.
 #
 # Tenant registry is synthetic-only: the staging operator
 # tenant, the operator/customer test tenants, and the 10
@@ -57,8 +54,7 @@ spec:
     deploymentAnnotations:
       reloader.stakater.com/auto: "true"
     config:
-      # TEMPORARY (#507 sweep step 2): 100 MiB explicit budget.
-      admissionMaxInFlightWeightedBytes: 104857600
+      # Admission budget chart-derived; no override (#507).
       # QUARKUS_SHUTDOWN_TIMEOUT=50s is chart-managed.
       extraEnvVars:
         TZ: Europe/Zurich

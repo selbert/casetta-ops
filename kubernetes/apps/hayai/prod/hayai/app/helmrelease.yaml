@@ -358,6 +358,11 @@ spec:
       hayai:
         forceRename: hayai-external
         annotations:
+          # Preparatory Helm-migration step (prod switch follows):
+          # keep must be in the previous (app-template) release
+          # manifest or Helm prunes these routes during the
+          # own-chart upgrade (staging lesson, casetta #1301/#1303).
+          helm.sh/resource-policy: keep
           # Intentionally public: classify as external in Gatus (same
           # pattern as authentik) so GatusEndpointExposed does not fire
           # and GatusEndpointDown covers app.hayai.ch via public DNS.
@@ -443,6 +448,7 @@ spec:
       browser-api:
         forceRename: hayai-browser-api
         annotations:
+          helm.sh/resource-policy: keep
           # Gatus probes /api unauthenticated (no session cookie),
           # which the gateway answers 401 JSON -- that is the
           # healthy status for this route, not a 200. Without
@@ -495,6 +501,7 @@ spec:
       api:
         forceRename: hayai-api
         annotations:
+          helm.sh/resource-policy: keep
           # Gatus probes /api unauthenticated (no Authorization header),
           # which the gateway answers 401 JSON -- that is the
           # healthy status for this route, not a 200. Without
@@ -542,6 +549,7 @@ spec:
       api-anonymous:
         forceRename: hayai-api-anonymous
         annotations:
+          helm.sh/resource-policy: keep
           # Gatus probes /api unauthenticated (anonymous by design),
           # which the gateway answers 401 JSON -- that is the
           # healthy status for this route, not a 200. Without

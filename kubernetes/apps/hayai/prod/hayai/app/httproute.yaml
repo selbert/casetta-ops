@@ -6,11 +6,15 @@
 # The chart's own httpRoute/ingress rendering is disabled in
 # helmrelease.yaml so these plain manifests stay the single source
 # of truth, next to securitypolicy.yaml / httproutefilter.yaml
-# which target these route names unchanged. No
-# helm.sh/resource-policy: keep here: that annotation only protects
-# routes when present in the previous Helm release manifest, which
-# the preparatory PR adds to the app-template values before this
-# switch merges (staging lesson, casetta #1301/#1303).
+# which target these route names unchanged.
+# Transition done 2026-12-20 (#1304/#1305): the preparatory PR put
+# helm.sh/resource-policy: keep into the previous app-template
+# release manifest so Helm left these routes in place during the
+# switch, and these plain manifests adopted them. The annotation
+# is not in git and is inert now; it is removed from the live
+# routes with a one-time kubectl annotate (see the cleanup PR),
+# because Flux server-side apply does not delete fields owned by
+# another field manager that are absent from the applied config.
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute

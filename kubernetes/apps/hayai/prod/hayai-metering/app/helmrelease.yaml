@@ -26,9 +26,10 @@
 # pin the chart there). A release bump edits that one tag
 # only, by reviewed pin PR after staging, never auto-promote.
 #
-# Bundled PostgreSQL stays 17.12 on the existing PVC (claim
-# hayai-metering, VolSync-backed via ks.yaml; the chart
-# default 19.0 must not start on the PG17 data directory).
+# PG19 migration 2026-12-21: bundled PostgreSQL 19.0 on fresh
+# PVC hayai-metering-pg19; old hayai-metering PVC retained for
+# rollback, VolSync repoint is a follow-up PR. replicaCount 0
+# until restore + counts verified, then back to 2.
 # This does NOT make Postgres highly available: the
 # single-replica database remains a single point of failure.
 #
@@ -66,7 +67,7 @@ spec:
     # Flyway serializes migrate-at-start, CSRF is a signed
     # stateless cookie. In-memory rate limits multiply by
     # replica count (unchanged from app-template).
-    replicaCount: 2
+    replicaCount: 0
     deploymentAnnotations:
       reloader.stakater.com/auto: "true"
     config:
@@ -78,12 +79,12 @@ spec:
       bundled:
         image:
           repository: docker.io/library/postgres
-          tag: "17.12"
+          tag: "19.0"
         auth:
           database: hayai_metering
           username: hayai_metering
         persistence:
-          existingClaim: hayai-metering
+          existingClaim: hayai-metering-pg19
         resources:
           requests:
             cpu: 50m

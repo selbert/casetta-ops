@@ -1,0 +1,12 @@
+---
+# PG19 migration target PVC. Old hayai-metering PVC retained
+# for rollback; VolSync repoint is a follow-up PR.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: hayai-metering-pg19
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: { storage: 5Gi }
+  storageClassName: ceph-block

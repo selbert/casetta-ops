@@ -28,8 +28,8 @@
 #
 # PG19 migration 2026-12-21: bundled PostgreSQL 19.0 back on
 # the VolSync component PVC hayai-metering (wiped, fresh initdb,
-# dump restore + counts verified before replicaCount returns
-# to 2); plain hayai-metering-pg19 PVC removed.
+# dump restore + counts verified 2026-12-21, replicaCount
+# back to 2); plain hayai-metering-pg19 PVC removed.
 # This does NOT make Postgres highly available: the
 # single-replica database remains a single point of failure.
 #
@@ -67,7 +67,7 @@ spec:
     # Flyway serializes migrate-at-start, CSRF is a signed
     # stateless cookie. In-memory rate limits multiply by
     # replica count (unchanged from app-template).
-    replicaCount: 0
+    replicaCount: 2
     deploymentAnnotations:
       reloader.stakater.com/auto: "true"
     config:

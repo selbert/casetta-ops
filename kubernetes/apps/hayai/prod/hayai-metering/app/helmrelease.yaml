@@ -26,9 +26,10 @@
 # pin the chart there). A release bump edits that one tag
 # only, by reviewed pin PR after staging, never auto-promote.
 #
-# PG19 migration 2026-12-21: bundled PostgreSQL 19.0 on fresh
-# PVC hayai-metering-pg19; restore + counts verified, old
-# hayai-metering PVC removed, VolSync repointed to pg19 PVC.
+# PG19 migration 2026-12-21: bundled PostgreSQL 19.0 back on
+# the VolSync component PVC hayai-metering (wiped, fresh initdb,
+# dump restore + counts verified before replicaCount returns
+# to 2); plain hayai-metering-pg19 PVC removed.
 # This does NOT make Postgres highly available: the
 # single-replica database remains a single point of failure.
 #
@@ -66,7 +67,7 @@ spec:
     # Flyway serializes migrate-at-start, CSRF is a signed
     # stateless cookie. In-memory rate limits multiply by
     # replica count (unchanged from app-template).
-    replicaCount: 2
+    replicaCount: 0
     deploymentAnnotations:
       reloader.stakater.com/auto: "true"
     config:
@@ -83,7 +84,7 @@ spec:
           database: hayai_metering
           username: hayai_metering
         persistence:
-          existingClaim: hayai-metering-pg19
+          existingClaim: hayai-metering
         resources:
           requests:
             cpu: 50m

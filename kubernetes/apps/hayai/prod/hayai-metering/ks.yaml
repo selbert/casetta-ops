@@ -23,25 +23,11 @@ spec:
   sourceRef: { kind: GitRepository, name: flux-system, namespace: flux-system }
   targetNamespace: work
   wait: false
-  # PG19: back up the pg19 PVC; old hayai-metering PVC (from the
-  # VolSync component) is deleted from the build so Flux prunes it.
-  patches:
-    - target:
-        kind: ReplicationSource
-        name: hayai-metering
-      patch: |-
-        apiVersion: volsync.backube/v1alpha1
-        kind: ReplicationSource
-        metadata:
-          name: hayai-metering
-        spec:
-          sourcePVC: hayai-metering-pg19
-    - target:
-        kind: PersistentVolumeClaim
-        name: hayai-metering
-      patch: |-
-        apiVersion: v1
-        kind: PersistentVolumeClaim
-        metadata:
-          name: hayai-metering
-        $patch: delete
+  # PG19 component fix, step 1 of 3 (2026-12-21): the #1328 patches
+  # (sourcePVC repoint to the plain pg19 PVC, component PVC deleted)
+  # are removed so the VolSync component PVC hayai-metering is
+  # recreated and populated by the destination restore. The live
+  # database stays on hayai-metering-pg19 (existingClaim unchanged,
+  # replicaCount 2) while the restored stale content is wiped; a
+  # follow-up PR then switches existingClaim back to the component
+  # PVC after a fresh dump, and a third restarts metering.

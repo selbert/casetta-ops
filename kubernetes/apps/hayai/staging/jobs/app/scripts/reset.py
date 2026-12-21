@@ -55,7 +55,7 @@ def main():
         blocking = [n for n in names if not n.startswith(("hayai-staging-reset", "mailpit-"))]
         return not blocking, ",".join(blocking)
     wait_for("workload pods gone", pods_gone, timeout_s=300, interval_s=10)
-    for pvc in ("authentik-staging", "hayai-metering"):
+    for pvc in ("authentik-staging", "hayai-metering-pg19"):
         delete(f"/api/v1/namespaces/{NS}/persistentvolumeclaims/{pvc}")
     # Bootstrap identity/state too: metering DB is wiped, so a
     # stale credential/licence id must not survive into the fresh

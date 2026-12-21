@@ -5,10 +5,9 @@
 # the old source name carried a stale app-template artifact
 # that raced these values (schema failure 2026-12-20).
 # Internal-only staging
-# hosts, metering held at 0 replicas during the PG19
-# staging rehearsal, bundled PostgreSQL 19.0 on the fresh
-# PVC hayai-metering-pg19 (old hayai-metering PVC retained
-# for rollback; restore before metering restarts).
+# hosts, bundled PostgreSQL 19.0 on the fresh PVC
+# hayai-metering-pg19 (old hayai-metering PVC retained
+# for rollback; PG19 restore counts matched 2026-12-21).
 #
 # No image values: chart and image versions are locked
 # together, so the chart tag in ocirepository.yaml is the
@@ -43,7 +42,7 @@ spec:
     name: hayai-metering-staging-chart
   interval: 1h
   values:
-    replicaCount: 0
+    replicaCount: 1
     deploymentAnnotations:
       reloader.stakater.com/auto: "true"
     config:

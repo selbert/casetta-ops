@@ -6,8 +6,8 @@
 # that raced these values (schema failure 2026-12-20).
 # Internal-only staging
 # hosts, bundled PostgreSQL 19.0 on the fresh PVC
-# hayai-metering-pg19 (old hayai-metering PVC retained
-# for rollback; PG19 restore counts matched 2026-12-21).
+# hayai-metering-pg19 (PG19 restore counts matched
+# 2026-12-21; old hayai-metering PVC removed).
 #
 # No image values: chart and image versions are locked
 # together, so the chart tag in ocirepository.yaml is the

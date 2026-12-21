@@ -1,0 +1,11 @@
+---
+# PG19 rehearsal target PVC. Old hayai-metering PVC retained for rollback.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: hayai-metering-pg19
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: { storage: 2Gi }
+  storageClassName: ceph-block

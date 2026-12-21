@@ -20,6 +20,7 @@ resources:
   - ./foundation/networkpolicy.yaml
   - ./foundation/cilium-apiserver-policy.yaml
   - ./foundation/mailpit.yaml
+  - ./foundation/mailpit-networkpolicy.yaml
   # Full staging stack (hayai#511/#512/#513): Flux Kustomizations
   # with dependsOn authentik-staging -> metering -> hayai ->
   # dashboard/jobs. Merging deploys the stack; seed/smoke CronJobs

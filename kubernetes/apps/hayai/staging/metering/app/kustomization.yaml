@@ -11,3 +11,4 @@ resources:
   - ./httproutefilter.yaml
   - ./backendtrafficpolicy.yaml
   - ./pvc.yaml
+  - ./pvc-pg19.yaml

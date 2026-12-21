@@ -5,9 +5,10 @@
 # the old source name carried a stale app-template artifact
 # that raced these values (schema failure 2026-12-20).
 # Internal-only staging
-# hosts, one metering replica, bundled PostgreSQL 17.12 on
-# the existing staging PVC (claim hayai-metering; the chart
-# default 19.0 must not start on the PG17 data directory).
+# hosts, metering held at 0 replicas during the PG19
+# staging rehearsal, bundled PostgreSQL 19.0 on the fresh
+# PVC hayai-metering-pg19 (old hayai-metering PVC retained
+# for rollback; restore before metering restarts).
 #
 # No image values: chart and image versions are locked
 # together, so the chart tag in ocirepository.yaml is the
@@ -42,7 +43,7 @@ spec:
     name: hayai-metering-staging-chart
   interval: 1h
   values:
-    replicaCount: 1
+    replicaCount: 0
     deploymentAnnotations:
       reloader.stakater.com/auto: "true"
     config:
@@ -54,12 +55,12 @@ spec:
       bundled:
         image:
           repository: docker.io/library/postgres
-          tag: "17.12"
+          tag: "19.0"
         auth:
           database: hayai_metering
           username: hayai_metering
         persistence:
-          existingClaim: hayai-metering
+          existingClaim: hayai-metering-pg19
         resources:
           requests:
             cpu: 100m

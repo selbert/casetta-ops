@@ -36,6 +36,20 @@ def mailpit_recipient_count(messages, recipient=RECOVERY_RECIPIENT):
             count += 1
     return count
 
+def mailpit_cleared(delete_status, list_status, messages):
+    """True only when the purge succeeded and the inbox is empty.
+
+    The capture check counts recipient messages in the newest 50;
+    once 50 recovery mails accumulate the count is capped and a new
+    mail pushes an old one out, so the count never rises and the
+    check times out even though mail arrives. Emptying the staging
+    Mailpit before triggering (Thomas, 2026-12-21) makes the count
+    start at 0; a failed purge must fail the smoke, not fall back
+    to the capped count.
+    """
+    return (delete_status == 200 and list_status == 200
+            and isinstance(messages, list) and len(messages) == 0)
+
 def check(name, cond, detail=""):
     log(f"{'PASS' if cond else 'FAIL'} {name} {detail}")
     if not cond:
@@ -152,12 +166,19 @@ def main():
         s, _, mail = http("GET", MAILPIT + "/api/v1/messages?limit=50")
         messages = mail.get("messages", []) if isinstance(mail, dict) else []
         return s, messages
+    # Empty Mailpit first (staging sink only; DELETE with no IDs
+    # deletes all messages). Fail closed if the purge or the
+    # empty-inbox verification fails.
+    delete_s, _, _ = http("DELETE", MAILPIT + "/api/v1/messages")
     s, before = mailpit_messages()
+    cleared = mailpit_cleared(delete_s, s, before)
+    check("mailpit cleared before recovery capture", cleared,
+          f"DELETE HTTP {delete_s} list HTTP {s} messages={len(before)}")
     before_count = mailpit_recipient_count(before)
     s, _, users = admin("GET", "/api/v1/admin/customers/staging-tenant-01-prod/portal-users")
     pk = portal_admin_pk(users)
     check("portal admin present", s == 200 and bool(pk), f"HTTP {s}")
-    if pk:
+    if pk and cleared:
         s, _, body = admin(
             "POST",
             f"/api/v1/admin/customers/staging-tenant-01-prod/portal-users/{pk}/recovery-email",
@@ -175,6 +196,9 @@ def main():
             check("mailpit recovery capture", True)
         except RuntimeError as e:
             check("mailpit recovery capture", False, str(e))
+    elif pk:
+        check("mailpit recovery capture", False,
+              "mailpit not cleared; refusing capped-count capture check")
     else:
         check("mailpit recovery capture", False,
               "tenant-01 portal admin not found; seed has not created portal users")

@@ -35,5 +35,22 @@ class MailpitRecipientCountTest(unittest.TestCase):
         self.assertEqual(smoke.mailpit_recipient_count([]), 0)
 
 
+class MailpitClearedTest(unittest.TestCase):
+    def test_cleared_empty_inbox(self):
+        self.assertTrue(smoke.mailpit_cleared(200, 200, []))
+
+    def test_delete_failure_fails_closed(self):
+        self.assertFalse(smoke.mailpit_cleared(500, 200, []))
+
+    def test_nonempty_inbox_fails_closed(self):
+        # Regression: 50 accumulated recovery mails cap the count.
+        messages = [{"To": [{"Address":
+                     "staging-company-01-admin@staging.invalid"}]}] * 50
+        self.assertFalse(smoke.mailpit_cleared(200, 200, messages))
+
+    def test_list_failure_fails_closed(self):
+        self.assertFalse(smoke.mailpit_cleared(200, 503, []))
+
+
 if __name__ == "__main__":
     unittest.main()

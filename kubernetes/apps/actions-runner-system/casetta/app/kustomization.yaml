@@ -6,5 +6,6 @@ resources:
   - ./externalsecret.yaml
   - ./helmrelease.yaml
   - ./maven-cache-cleanup.yaml
+  - ./networkpolicy.yaml
   - ./ocirepository.yaml
   - ./pvc.yaml

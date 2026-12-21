@@ -1,0 +1,19 @@
+# Per-repository Maven cache for hayai-metering ARC runners
+# (hayai#531): split from the hayai scale set's maven-cache so a
+# poisoned artifact written by one repository's jobs is never
+# consumed by the other repository's builds. NO BACKUP by design,
+# same as maven-cache: it is a cache; losing it only costs one cold
+# dependency download. Cleaned by the maven-cache-cleanup CronJob in
+# ../casetta/app (mounted there as /cache-metering).
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: maven-cache-metering
+spec:
+  accessModes:
+    # Shared by up to maxRunners concurrent runner pods.
+    - ReadWriteMany
+  resources:
+    requests:
+      storage: 10Gi
+  storageClassName: ceph-filesystem

@@ -49,7 +49,16 @@ spec:
     # can get the runner pod evicted mid-job (run cancelled). Re-check
     # this block against the chart's dind configuration on chart upgrades.
     template:
+      metadata:
+        labels:
+          # Selects runner pods for the egress NetworkPolicy in
+          # ../casetta/app/networkpolicy.yaml (hayai#531).
+          hayai.dev/arc-runner: "true"
       spec:
+        # CI jobs never call the Kubernetes API: no service-account
+        # token in runner pods (hayai#531). A compromised job then
+        # holds no cluster credential at all.
+        automountServiceAccountToken: false
         # Pin runners to the two AM6 nodes: the N100 nodes have only
         # 4 cores each and CI (tests + native build) starves them.
         affinity:
@@ -179,4 +188,7 @@ spec:
             emptyDir: {}
           - name: maven-cache
             persistentVolumeClaim:
-              claimName: maven-cache
+              # Per-repository cache (hayai#531): a poisoned
+              # artifact from a hayai job must not be consumed by
+              # metering builds, and vice versa.
+              claimName: maven-cache-metering

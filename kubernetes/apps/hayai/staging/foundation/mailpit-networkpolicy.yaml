@@ -1,0 +1,73 @@
+# Mailpit scoping (hayai#531): Mailpit's UI/API is unauthenticated
+# and can read/delete every captured staging email, including
+# portal recovery links. It used to be reachable from every staging
+# pod via the foundation same-namespace rule; now only the actual
+# users may reach it, in both directions (NetworkPolicies union, so
+# the ports were removed from foundation/networkpolicy.yaml):
+# - Authentik (server+worker, app.kubernetes.io/name=authentik)
+#   sends SMTP to 1025 (blueprint email stage);
+# - the smoke and reset jobs read/clear the API on 8025.
+# VERIFY after rollout: staging smoke passes (recovery email lands
+# in Mailpit and is read back); if the Authentik pod label differs
+# live, fix the selector here, do not re-add 1025/8025 to the
+# foundation rule.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: mailpit-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: mailpit
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: authentik
+      ports:
+        - { protocol: TCP, port: 1025 }
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app.kubernetes.io/name
+                operator: In
+                values: [hayai-staging-smoke, hayai-staging-reset]
+      ports:
+        - { protocol: TCP, port: 8025 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: authentik-mailpit-egress
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: authentik
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: mailpit
+      ports:
+        - { protocol: TCP, port: 1025 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: staging-jobs-mailpit-egress
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app.kubernetes.io/name
+        operator: In
+        values: [hayai-staging-smoke, hayai-staging-reset]
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: mailpit
+      ports:
+        - { protocol: TCP, port: 8025 }

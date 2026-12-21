@@ -1,0 +1,43 @@
+# ARC runner egress containment (hayai#531): runner pods run
+# privileged DinD and execute repository code, so a compromised job
+# must not pivot into the LAN or the cluster. Runner pods (label
+# hayai.dev/arc-runner, set in both scale-set templates) may reach
+# cluster DNS and the public internet on 80/443 only, with private
+# ranges excluded exactly like the prod metering egress policy;
+# ingress is denied entirely (nothing legitimately connects TO a
+# runner). The ARC controller/listener pods carry no such label and
+# are unaffected. DinD image pulls and Maven/GitHub traffic are
+# public 443; 80 covers plain-HTTP package mirrors/redirects.
+# VERIFY after rollout: a hayai and a metering CI run both go green
+# (checkout, Maven Central, ghcr/docker.io pulls inside DinD); if a
+# job needs another public port, add that port here, never a
+# private range.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: arc-runner-egress
+spec:
+  podSelector:
+    matchLabels:
+      hayai.dev/arc-runner: "true"
+  policyTypes: [Ingress, Egress]
+  ingress: []
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+      ports:
+        - { protocol: UDP, port: 53 }
+        - { protocol: TCP, port: 53 }
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.42.0.0/16
+              - 192.168.0.0/16
+              - 172.16.0.0/12
+              - 10.0.0.0/8
+      ports:
+        - { protocol: TCP, port: 443 }
+        - { protocol: TCP, port: 80 }

@@ -78,7 +78,7 @@ spec:
       bundled:
         image:
           repository: docker.io/library/postgres
-          tag: "17.12"
+          tag: "19.0"
         auth:
           database: hayai_metering
           username: hayai_metering

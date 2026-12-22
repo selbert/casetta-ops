@@ -44,13 +44,18 @@ spec:
             image:
               repository: ghcr.io/coder/code-server
               tag: 4.151.0@sha256:b38b1610d4571f3d63ef45ee6382ec5737fc333224f3e2e5a10e53bcead028ea
-            args: [
-              "--auth", "none",
-              "--user-data-dir", "/data/.vscode",
-              "--extensions-dir", "/data/.vscode",
-              "--port", "12321",
-              "/data"
-            ]
+            args:
+              [
+                "--auth",
+                "none",
+                "--user-data-dir",
+                "/data/.vscode",
+                "--extensions-dir",
+                "/data/.vscode",
+                "--port",
+                "12321",
+                "/data",
+              ]
             resources:
               requests:
                 cpu: 10m
@@ -59,6 +64,8 @@ spec:
     service:
       app:
         ports:
+          webui:
+            port: &webui-port 55123
           video:
             port: &port 8554
           http-code:
@@ -78,6 +85,20 @@ spec:
             backendRefs:
               - kind: Service
                 port: *port
+      webui:
+        hostnames:
+          - "{{ .Release.Name }}-web.devtom.ch"
+        parentRefs:
+          - name: envoy-internal
+            namespace: network
+        rules:
+          - matches:
+              - path:
+                  type: PathPrefix
+                  value: /
+            backendRefs:
+              - kind: Service
+                port: *webui-port
       code-server:
         hostnames:
           - "{{ .Release.Name }}-code.devtom.ch"

@@ -34,11 +34,14 @@ spec:
             securityContext:
               allowPrivilegeEscalation: true
               readOnlyRootFilesystem: false
-              # CHOWN: write-file-atomic chowns its temp file to the
-              # existing ring-state.json owner on every refresh-token
-              # save; without it the save fails EPERM and the rotated
-              # token is lost on restart. Image runs as root (s6).
-              capabilities: { drop: ["ALL"], add: ["CHOWN"] }
+              # CHOWN+FOWNER: write-file-atomic chowns its temp file to
+              # the existing ring-state.json owner, then chmods it to
+              # the existing mode, on every refresh-token save. After
+              # the chown the process is no longer the file owner, so
+              # chmod needs FOWNER; without either the save fails
+              # EPERM and the rotated token is lost on restart.
+              # Image runs as root (s6).
+              capabilities: { drop: ["ALL"], add: ["CHOWN", "FOWNER"] }
             resources:
               requests:
                 cpu: 10m

@@ -26,7 +26,6 @@ resources:
   - ./recyclarr/ks.yaml
   - ./ring/ks.yaml
   - ./sabnzbd/ks.yaml
-  - ./seasonpackerr/ks.yaml
   - ./seerr/ks.yaml
   - ./sonarr/ks.yaml
   - ./tautulli/ks.yaml

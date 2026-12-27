@@ -20,6 +20,11 @@ spec:
             env:
               SABNZBD__PORT: &port 80
               SABNZBD__HOST_WHITELIST_ENTRIES: sabnzbd.devtom.ch
+              # SABnzbd 5.2 refuses proxied requests when verify_xff_header is off.
+              # Trust X-Forwarded-For only from the pod CIDR (Envoy gateway pods);
+              # setting this replaces SABnzbd's broader private-network default.
+              SABNZBD__VERIFY_XFF_HEADER: "1"
+              SABNZBD__XFF_TRUSTED_HOSTS: 10.42.0.0/16
               TZ: Europe/Zurich
             envFrom:
               - secretRef:

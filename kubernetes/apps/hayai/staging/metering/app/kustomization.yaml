@@ -10,7 +10,7 @@ resources:
   - ./ocirepository.yaml
   - ./httproute.yaml
   - ./externalsecret.yaml
-  - ./externalsecret-simple.yaml
+  - ./externalsecret-converter.yaml
   - ./networkpolicy.yaml
   - ./backendtrafficpolicy.yaml
   - ./pvc-pg19.yaml

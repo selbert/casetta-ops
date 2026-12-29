@@ -47,7 +47,7 @@ spec:
                 # its visible check) before the first seed.
                 - name: METERING_ADMIN_TOKEN
                   valueFrom:
-                    secretKeyRef: { name: hayai-staging-metering-secret, key: METERING_ADMIN_TOKEN }
+                    secretKeyRef: { name: hayai-staging-app-secret, key: METERING_ADMIN_TOKEN }
                 - name: STAGING_API_KEY_01_USERNAME
                   valueFrom:
                     secretKeyRef:

@@ -65,7 +65,7 @@ spec:
             name: hayai-staging-generated
             optional: true
         - secretRef:
-            name: hayai-staging-simple-secret
+            name: hayai-staging-converter-secret
     tenancy:
       tenants:
         - id: hayai-staging-operator-prod

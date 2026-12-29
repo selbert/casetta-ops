@@ -282,6 +282,16 @@ hourly Authentik smoke and the converter workbench/API.
 Rollback = revert the routing PR (old routes/policies return;
 sessions/old keys are the migration lane's concern, not routing).
 
+Secrets: all app secrets live in the one 1Password item
+`hayai-staging-app` (see metering/app/externalsecret.yaml for the
+exact field list: existing values copied from
+`hayai-staging-metering`, plus new `METERING_API_KEY_PEPPER` and
+`INTERNAL_TOKEN`; Authentik fields not copied). The converter
+receives only `INTERNAL_TOKEN` via its own ExternalSecret.
+Bootstrap-generated machine identity
+(`hayai-metering-instance-secret`) and seed state
+(`hayai-staging-generated`) stay separate.
+
 ## Smoke (CronJob `hayai-staging-smoke`, hourly)
 
 `jobs/app/scripts/smoke.py` gates on: login redirects to staging

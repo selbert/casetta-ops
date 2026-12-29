@@ -3,9 +3,10 @@
 # login, workbench, Bearer-key API under the same host). Gateway
 # does TLS/routing/rate-limiting only: NO OIDC/JWT SecurityPolicy;
 # the app authenticates session cookie / Bearer key itself.
-# No header stripping: legacy operator/portal identity headers are
-# only trusted together with the gateway assertion secret
-# (hayai-staging-app), which a caller cannot forge, and
+# No header stripping: legacy operator identity headers grant
+# nothing (deleted in app 2.7.1; operator = session admin flag),
+# portal identity headers are only trusted together with the
+# portal gateway assertion secret, which a caller cannot forge, and
 # X-Admin-Token is a credential the app checks itself.
 # portal-staging / admin-staging are redirect-only (no portal/admin
 # surface). metering-staging machine route is unchanged (signed

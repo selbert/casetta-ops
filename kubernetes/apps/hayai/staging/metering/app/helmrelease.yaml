@@ -18,7 +18,7 @@
 #
 # Secrets are staging-only ExternalSecrets, referenced via
 # secrets.existingSecret with explicit required secretKeyRefs
-# for the licence intermediate, CSRF key, gateway assertions
+# for the licence intermediate, CSRF key, portal gateway assertion
 # and instance-secret encryption key. The whole Secret is no
 # longer envFrom-ed into the pod.
 #
@@ -87,8 +87,6 @@ spec:
       extraEnvFrom:
         - secretRef:
             name: hayai-staging-app-secret
-    operator:
-      adminGroup: hayai-metering-admins
     portal:
       publicHost: portal-staging.devtom.ch
       adminGroup: hayai-customer-admins

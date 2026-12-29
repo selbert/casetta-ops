@@ -4,8 +4,6 @@ kind: Kustomization
 metadata:
   name: hayai-staging-metering
 spec:
-  dependsOn:
-    - { name: authentik-staging }
   interval: 1h
   path: ./kubernetes/apps/hayai/staging/metering/app
   prune: true

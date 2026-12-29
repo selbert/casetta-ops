@@ -24,7 +24,7 @@ spec:
     - from:
         - podSelector:
             matchLabels:
-              app.kubernetes.io/name: authentik
+              app.kubernetes.io/name: hayai-metering
       ports:
         - { protocol: TCP, port: 1025 }
     - from:
@@ -39,11 +39,11 @@ spec:
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: authentik-mailpit-egress
+  name: hayai-app-mailpit-egress
 spec:
   podSelector:
     matchLabels:
-      app.kubernetes.io/name: authentik
+      app.kubernetes.io/name: hayai-metering
   policyTypes: [Egress]
   egress:
     - to:

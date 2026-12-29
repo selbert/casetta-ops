@@ -10,6 +10,7 @@ kind: CronJob
 metadata:
   name: hayai-staging-seed
 spec:
+  suspend: true # old Authentik model; rewrite for magic-link/Bearer
   schedule: "*/15 * * * *"
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 900

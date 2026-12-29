@@ -1,34 +1,25 @@
-# Staging ingress intent (hayai#511), mirroring production with
-# envoy-internal. NetworkPolicies union: foundation isolation is the
-# namespace boundary (no production/other-namespace cross-talk); this
-# policy records the intended app ingress if foundation is tightened.
----
-# Metering ingress, fail-closed:
-# - envoy-internal only, port 8080: the three public surfaces
-#   (admin-staging.devtom.ch operator UI, portal-staging.devtom.ch customer
-#   portal, metering-staging.devtom.ch machine API). Browser identity
-#   headers are only trustworthy because this data plane (plus
-#   the gateway assertion secret) is the sole external path in;
-#   envoy-internal is deliberately NOT admitted, so there is no
-#   LAN bypass around OIDC. The machine surface needs no extra
-#   rule: same data plane, and its auth is the per-instance
-#   signature in the body, not network position.
-# - hayai-staging namespace, port 8080: internal traffic that must stay
-#   internal (SaaS Hayai usage/license calls, admin JSON API
-#   automation with X-Admin-Token). A work pod still cannot
-#   forge a browser identity: it does not hold the gateway
-#   assertion secrets, and metering fails closed without them.
+# App ingress, simple target (#1351), fail-closed:
+# - envoy-internal only, port 8080: app-staging.devtom.ch (the one
+#   app: UI, magic-link login, workbench, Bearer-key API),
+#   portal/admin-staging redirect routes (no backend), and
+#   metering-staging.devtom.ch machine API. The gateway does no
+#   OIDC/JWT any more; identity is proven to the app directly
+#   (session cookie / Bearer key / machine signature), and legacy
+#   identity headers are stripped on every route.
+# - hayai-staging namespace, port 8080: internal traffic that must
+#   stay internal (converter licence/usage calls, seed/smoke).
 # - metering pods themselves, port 5432: app -> Postgres only.
-#   (Previously the whole hayai-staging namespace could reach 5432.)
-# The admin JSON API (/api/v1/admin/*) has no HTTPRoute on any
-# hostname and must never become internet-facing; routed paths
-# are only /, /customers*, /portal*, /oauth2* (browser hosts)
-# and the three exact machine POSTs (metering host), see
-# helmrelease.yaml.
+# The admin JSON API (/api/v1/admin/*) must never become
+# internet-facing: if it still exists in the new app it needs an
+# explicit route exclusion or app-side refusal on the app host
+# BEFORE this cutover merges (catch-all route would expose it to
+# token guessing; X-Admin-Token is stripped at the gateway, which
+# must be verified live).
 # VERIFY after rollout: kubelet probes (node-originated) still
 # pass under Cilium, and pod label
 # app.kubernetes.io/name=hayai-metering matches the live app and
-# Postgres pods (same selector as before this change).
+# Postgres pods.
+---
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:

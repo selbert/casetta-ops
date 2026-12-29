@@ -8,11 +8,6 @@ components:
 
 resources:
   - ./namespace.yaml
-  - ./authentik/ks.yaml
-  # The HelmRepository is applied with the namespace, outside the
-  # suspended app Kustomization: it only fetches the chart index, and
-  # keeping it inside the suspended app makes Flate report it blocked.
-  - ./authentik/app/helmrepository.yaml
   # Staging foundation (hayai#511): aggregate resource ceiling,
   # network isolation and the internal-only Mailpit sink.
   - ./foundation/resourcequota.yaml
@@ -22,7 +17,7 @@ resources:
   - ./foundation/mailpit.yaml
   - ./foundation/mailpit-networkpolicy.yaml
   # Full staging stack (hayai#511/#512/#513): Flux Kustomizations
-  # with dependsOn authentik-staging -> metering -> hayai ->
+  # with dependsOn metering -> hayai ->
   # dashboard/jobs. Merging deploys the stack; seed/smoke CronJobs
   # then converge synthetic state automatically.
   - ./metering/ks.yaml

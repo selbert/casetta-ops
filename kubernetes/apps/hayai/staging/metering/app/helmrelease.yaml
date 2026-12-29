@@ -45,8 +45,6 @@ spec:
     replicaCount: 1
     deploymentAnnotations:
       reloader.stakater.com/auto: "true"
-    config:
-      timezone: Europe/Zurich
     secrets:
       existingSecret: hayai-staging-metering-secret
     database:
@@ -68,12 +66,27 @@ spec:
             cpu: 500m
             memory: 320Mi
     authentik:
-      mode: http
-      baseUrl: http://authentik-staging-server.hayai-staging.svc.cluster.local:80
-      allowInsecureHttp: true
-      # Public deterministic staging client id; explicit here
-      # so provisioning does not depend on the 1Password field.
-      oauthClientId: hayai-staging-api
+      mode: disabled
+    config:
+      timezone: Europe/Zurich
+      extraEnv:
+        - { name: METERING_ACCOUNT_ENABLED, value: "true" }
+        - { name: METERING_ACCOUNT_PUBLIC_BASE_URL, value: https://app-staging.devtom.ch }
+        - { name: METERING_ACCOUNT_MAIL_MODE, value: smtp }
+        - { name: METERING_ACCOUNT_MAIL_FROM, value: Hayai <hello@hayai.ch> }
+        - { name: QUARKUS_MAILER_HOST, value: mailpit.hayai-staging.svc.cluster.local }
+        - { name: QUARKUS_MAILER_PORT, value: "1025" }
+        - { name: QUARKUS_MAILER_START_TLS, value: DISABLED }
+        - { name: METERING_API_ENABLED, value: "true" }
+        - { name: METERING_API_MANAGEMENT_ENABLED, value: "true" }
+        - { name: METERING_API_CONVERTER_URL, value: http://hayai.hayai-staging.svc.cluster.local:8080 }
+        - { name: METERING_API_TEST_TRIAL_OPERATIONS, value: "100" }
+        - { name: QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING, value: "true" }
+        - { name: QUARKUS_HTTP_PROXY_ALLOW_X_FORWARDED, value: "true" }
+        - { name: QUARKUS_HTTP_PROXY_TRUSTED_PROXIES, value: 10.42.0.0/16 }
+      extraEnvFrom:
+        - secretRef:
+            name: hayai-staging-simple-secret
     operator:
       adminGroup: hayai-metering-admins
     portal:

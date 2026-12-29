@@ -1,161 +1,38 @@
-# Exact HTTPRoutes extracted from the app-template rawResources
-# of the previous hayai-metering staging HelmRelease. Same route
-# names, hostnames, parentRefs, rules (including rule names and
-# timeouts) and filters; the only change is the backend Service
-# name: hayai-metering-app port 8080 (preserved via
-# service.name on the own chart), as before.
-# The chart's own
-# httpRoute/ingress rendering is disabled in helmrelease.yaml so
-# these plain manifests stay the single source of truth, next to
-# securitypolicy.yaml / backendtrafficpolicy.yaml /
-# httproutefilter.yaml which target these route names unchanged.
-# Transition note (2026-12-20): Helm pruned these routes
-# during the app-template -> own-chart upgrade because
-# helm.sh/resource-policy: keep only protects resources
-# when it is in the previous Helm release manifest;
-# adding it here via Kustomize did not. The routes are
-# Kustomize-owned now and Flux recreates them on the
-# next reconciliation of this Kustomization; the keep
-# annotation is gone so it does not mislead. For the
-# production switch, add the keep annotation to the
-# app-template rawResources in a preparatory PR first,
-# so it is in the previous release manifest.
+# Hayai simple target (casetta-ops#1351, staging cutover): ONE app.
+# app-staging.devtom.ch -> hayai-metering-app (Qute UI, magic-link
+# login, workbench, Bearer-key API under the same host). The gateway
+# does TLS/routing/header-stripping/rate-limiting only: NO OIDC/JWT
+# SecurityPolicy on the app route; the app itself authenticates the
+# session cookie / Bearer key. Legacy identity headers are stripped
+# so nothing spoofable reaches the app.
+# portal-staging / admin-staging are redirect-only (no portal/admin
+# surface). metering-staging machine route is unchanged (signed
+# customer-hosted licence/usage traffic).
+# The converter (Service hayai) has NO HTTPRoute: internal only,
+# called by the app over the cluster network.
+# DO NOT MERGE until the new app release is deployed to staging and
+# the staging smoke job is rewritten for magic-link/Bearer flows
+# (see docs/staging-stack.md); merging earlier breaks the hourly
+# Authentik-based smoke and the converter workbench/API on
+# app-staging.devtom.ch. Rollback = revert this PR.
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
   namespace: hayai-staging
-  name: hayai-staging-metering-operator
+  name: hayai-staging-app
 spec:
   parentRefs:
     - name: envoy-internal
       namespace: network
   hostnames:
-    - admin-staging.devtom.ch
+    - app-staging.devtom.ch
   rules:
-    - name: oauth2
-      matches:
-        - path:
-            type: PathPrefix
-            value: /oauth2
-      filters:
-        - type: RequestHeaderModifier
-          requestHeaderModifier:
-            remove:
-              - X-Hayai-Operator-Id
-              - X-Hayai-Operator-Email
-              - X-Hayai-Operator-Name
-              - X-Hayai-Operator-Username
-              - X-Hayai-Operator-Groups
-              - X-Hayai-Customer-Id
-              - X-Hayai-Customer-Email
-              - X-Hayai-Customer-Name
-              - X-Hayai-Customer-Username
-              - X-Hayai-Customer-Tenant-Id
-              - X-Hayai-Customer-Tenant-Ids
-              - X-Hayai-Customer-Company-Id
-              - X-Hayai-Customer-Environment
-              - X-Hayai-Customer-Groups
-              - X-Hayai-Gateway-Assertion
-              - X-Admin-Token
-      backendRefs:
-        - group: ""
-          kind: Service
-          name: hayai-metering-app
-          namespace: hayai-staging
-          port: 8080
-          weight: 1
-          filters:
-            - type: RequestHeaderModifier
-              requestHeaderModifier:
-                remove:
-                  - X-Hayai-Tenant-Id
-                  - X-Hayai-Company-Id
-                  - X-Hayai-Environment
-                  - Authorization
-    - name: operator
-      timeouts:
-        request: 120s
-        backendRequest: 120s
+    - name: health
       matches:
         - path:
             type: Exact
-            value: /
-        - path:
-            type: PathPrefix
-            value: /customers
-        - path:
-            type: PathPrefix
-            value: /licenses
-        - path:
-            type: PathPrefix
-            value: /instances
-        - path:
-            type: PathPrefix
-            value: /api-keys
-        - path:
-            type: PathPrefix
-            value: /billing
-        - path:
-            type: PathPrefix
-            value: /expiry
-        - path:
-            type: PathPrefix
-            value: /audit
-        - path:
-            type: PathPrefix
-            value: /settings
-        - path:
-            type: PathPrefix
-            value: /agent
-      filters:
-        - type: RequestHeaderModifier
-          requestHeaderModifier:
-            remove:
-              - X-Hayai-Customer-Id
-              - X-Hayai-Customer-Email
-              - X-Hayai-Customer-Name
-              - X-Hayai-Customer-Username
-              - X-Hayai-Customer-Tenant-Id
-              - X-Hayai-Customer-Tenant-Ids
-              - X-Hayai-Customer-Company-Id
-              - X-Hayai-Customer-Environment
-              - X-Hayai-Tenant-Id
-              - X-Hayai-Company-Id
-              - X-Hayai-Environment
-              - X-Hayai-Customer-Groups
-              - X-Admin-Token
-              - Authorization
-        - type: ExtensionRef
-          extensionRef:
-            group: gateway.envoyproxy.io
-            kind: HTTPRouteFilter
-            name: hayai-staging-metering-operator-assertion
-      backendRefs:
-        - group: ""
-          kind: Service
-          name: hayai-metering-app
-          namespace: hayai-staging
-          port: 8080
-          weight: 1
----
-apiVersion: gateway.networking.k8s.io/v1
-kind: HTTPRoute
-metadata:
-  namespace: hayai-staging
-  name: hayai-staging-metering-operator-favicon
-spec:
-  parentRefs:
-    - name: envoy-internal
-      namespace: network
-  hostnames:
-    - admin-staging.devtom.ch
-  rules:
-    - name: favicon
-      matches:
-        - path:
-            type: Exact
-            value: /favicon.svg
+            value: /q/health
           method: GET
       filters:
         - type: RequestHeaderModifier
@@ -175,8 +52,19 @@ spec:
               - X-Hayai-Customer-Company-Id
               - X-Hayai-Customer-Environment
               - X-Hayai-Customer-Groups
+              - X-Hayai-Tenant-Id
+              - X-Hayai-Company-Id
+              - X-Hayai-Environment
+              - X-Hayai-Credential-Id
+              - X-Hayai-Scopes
+              - X-Hayai-Issuer
+              - X-Hayai-Audience
               - X-Hayai-Gateway-Assertion
+              - X-Hayai-Actor-Name
+              - X-Hayai-Actor-Email
+              - X-Hayai-Actor-Username
               - X-Admin-Token
+              - x-auth-subject
       backendRefs:
         - group: ""
           kind: Service
@@ -184,20 +72,70 @@ spec:
           namespace: hayai-staging
           port: 8080
           weight: 1
-          filters:
-            - type: RequestHeaderModifier
-              requestHeaderModifier:
-                remove:
-                  - X-Hayai-Tenant-Id
-                  - X-Hayai-Company-Id
-                  - X-Hayai-Environment
-                  - Authorization
+    # /q/* (metrics, openapi, dev UI) is never routed; bounce to /.
+    - name: q-redirect
+      matches:
+        - path:
+            type: PathPrefix
+            value: /q
+      filters:
+        - type: RequestRedirect
+          requestRedirect:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /
+            statusCode: 302
+    - name: app
+      timeouts:
+        request: 120s
+        backendRequest: 120s
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove:
+              - X-Hayai-Operator-Id
+              - X-Hayai-Operator-Email
+              - X-Hayai-Operator-Name
+              - X-Hayai-Operator-Username
+              - X-Hayai-Operator-Groups
+              - X-Hayai-Customer-Id
+              - X-Hayai-Customer-Email
+              - X-Hayai-Customer-Name
+              - X-Hayai-Customer-Username
+              - X-Hayai-Customer-Tenant-Id
+              - X-Hayai-Customer-Tenant-Ids
+              - X-Hayai-Customer-Company-Id
+              - X-Hayai-Customer-Environment
+              - X-Hayai-Customer-Groups
+              - X-Hayai-Tenant-Id
+              - X-Hayai-Company-Id
+              - X-Hayai-Environment
+              - X-Hayai-Credential-Id
+              - X-Hayai-Scopes
+              - X-Hayai-Issuer
+              - X-Hayai-Audience
+              - X-Hayai-Gateway-Assertion
+              - X-Hayai-Actor-Name
+              - X-Hayai-Actor-Email
+              - X-Hayai-Actor-Username
+              - X-Admin-Token
+              - x-auth-subject
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: hayai-metering-app
+          namespace: hayai-staging
+          port: 8080
+          weight: 1
 ---
+# No portal surface in the simple target: redirect to the one app.
+# /console paths have no equivalent, so every path lands on /.
+# 302 (not 301) in staging so rollback is not fought by caches.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
   namespace: hayai-staging
-  name: hayai-staging-portal-public
+  name: hayai-staging-portal-redirect
 spec:
   parentRefs:
     - name: envoy-internal
@@ -205,138 +143,43 @@ spec:
   hostnames:
     - portal-staging.devtom.ch
   rules:
-    - name: public-root
-      matches:
-        - path:
-            type: Exact
-            value: /
-          method: GET
-        - path:
-            type: Exact
-            value: /favicon.svg
-          method: GET
+    - name: redirect
       filters:
-        - type: RequestHeaderModifier
-          requestHeaderModifier:
-            remove:
-              - X-Hayai-Operator-Id
-              - X-Hayai-Operator-Email
-              - X-Hayai-Operator-Name
-              - X-Hayai-Operator-Username
-              - X-Hayai-Operator-Groups
-              - X-Hayai-Customer-Id
-              - X-Hayai-Customer-Email
-              - X-Hayai-Customer-Name
-              - X-Hayai-Customer-Username
-              - X-Hayai-Customer-Tenant-Id
-              - X-Hayai-Customer-Tenant-Ids
-              - X-Hayai-Customer-Company-Id
-              - X-Hayai-Customer-Environment
-              - X-Hayai-Customer-Groups
-              - X-Hayai-Gateway-Assertion
-              - X-Admin-Token
-      backendRefs:
-        - group: ""
-          kind: Service
-          name: hayai-metering-app
-          namespace: hayai-staging
-          port: 8080
-          weight: 1
-          filters:
-            - type: RequestHeaderModifier
-              requestHeaderModifier:
-                remove:
-                  - X-Hayai-Tenant-Id
-                  - X-Hayai-Company-Id
-                  - X-Hayai-Environment
-                  - Authorization
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            hostname: app-staging.devtom.ch
+            port: 443
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /
+            statusCode: 302
 ---
+# No separate admin host: the operator section is /admin in the
+# one app, gated by the account admin flag.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
   namespace: hayai-staging
-  name: hayai-staging-portal
+  name: hayai-staging-admin-redirect
 spec:
   parentRefs:
     - name: envoy-internal
       namespace: network
   hostnames:
-    - portal-staging.devtom.ch
+    - admin-staging.devtom.ch
   rules:
-    - name: oauth2
-      matches:
-        - path:
-            type: PathPrefix
-            value: /oauth2
+    - name: redirect
       filters:
-        - type: RequestHeaderModifier
-          requestHeaderModifier:
-            remove:
-              - X-Hayai-Operator-Id
-              - X-Hayai-Operator-Email
-              - X-Hayai-Operator-Name
-              - X-Hayai-Operator-Username
-              - X-Hayai-Operator-Groups
-              - X-Hayai-Customer-Id
-              - X-Hayai-Customer-Email
-              - X-Hayai-Customer-Name
-              - X-Hayai-Customer-Username
-              - X-Hayai-Customer-Tenant-Id
-              - X-Hayai-Customer-Tenant-Ids
-              - X-Hayai-Customer-Company-Id
-              - X-Hayai-Customer-Environment
-              - X-Hayai-Customer-Groups
-              - X-Hayai-Gateway-Assertion
-              - X-Admin-Token
-      backendRefs:
-        - group: ""
-          kind: Service
-          name: hayai-metering-app
-          namespace: hayai-staging
-          port: 8080
-          weight: 1
-          filters:
-            - type: RequestHeaderModifier
-              requestHeaderModifier:
-                remove:
-                  - X-Hayai-Tenant-Id
-                  - X-Hayai-Company-Id
-                  - X-Hayai-Environment
-                  - Authorization
-    - name: console
-      timeouts:
-        request: 120s
-        backendRequest: 120s
-      matches:
-        - path:
-            type: PathPrefix
-            value: /console
-      filters:
-        - type: RequestHeaderModifier
-          requestHeaderModifier:
-            remove:
-              - X-Hayai-Operator-Id
-              - X-Hayai-Operator-Email
-              - X-Hayai-Operator-Name
-              - X-Hayai-Operator-Username
-              - X-Hayai-Operator-Groups
-              - X-Hayai-Tenant-Id
-              - X-Hayai-Company-Id
-              - X-Hayai-Environment
-              - X-Admin-Token
-              - Authorization
-        - type: ExtensionRef
-          extensionRef:
-            group: gateway.envoyproxy.io
-            kind: HTTPRouteFilter
-            name: hayai-staging-portal-assertion
-      backendRefs:
-        - group: ""
-          kind: Service
-          name: hayai-metering-app
-          namespace: hayai-staging
-          port: 8080
-          weight: 1
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            hostname: app-staging.devtom.ch
+            port: 443
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /admin
+            statusCode: 302
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute

@@ -59,10 +59,13 @@ spec:
       # QUARKUS_SHUTDOWN_TIMEOUT=50s is chart-managed.
       extraEnvVars:
         TZ: Europe/Zurich
+        APP_INTERNAL_ENABLED: "true"
       extraEnvFrom:
         - secretRef:
             name: hayai-staging-generated
             optional: true
+        - secretRef:
+            name: hayai-staging-simple-secret
     tenancy:
       tenants:
         - id: hayai-staging-operator-prod
@@ -170,7 +173,7 @@ spec:
           maxConcurrent: 64
           bytesPerMinute: 17179869184
     agent:
-      enabled: true
+      enabled: false
     metering:
       # In-cluster service DNS; Service name stays
       # hayai-metering-app (metering chart service.name).
@@ -229,24 +232,21 @@ spec:
         type: RuntimeDefault
     # Exact probes from the app-template deployment.
     livenessProbe:
-      httpGet:
-        path: /q/health/live
+      tcpSocket:
         port: http
       initialDelaySeconds: 5
       periodSeconds: 10
       timeoutSeconds: 2
       failureThreshold: 3
     readinessProbe:
-      httpGet:
-        path: /q/health/ready
+      tcpSocket:
         port: http
       initialDelaySeconds: 2
       periodSeconds: 5
       timeoutSeconds: 2
       failureThreshold: 3
     startupProbe:
-      httpGet:
-        path: /q/health
+      tcpSocket:
         port: http
       periodSeconds: 5
       failureThreshold: 12
@@ -265,8 +265,8 @@ spec:
     service:
       port: 8080
     serviceMonitor:
-      enabled: true
-      interval: 30s
+      # /q/metrics needs internal token header in internal mode.
+      enabled: false
     httpRoute:
       enabled: false
     ingress:

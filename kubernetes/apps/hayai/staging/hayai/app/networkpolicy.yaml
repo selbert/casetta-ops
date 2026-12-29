@@ -1,15 +1,19 @@
-# Staging ingress intent (hayai#511), mirroring production with
-# envoy-internal. NetworkPolicies union: foundation isolation is the
-# namespace boundary (no production/other-namespace cross-talk); this
-# policy records the intended app ingress if foundation is tightened.
----
-# Close the in-cluster bypass: only the envoy-internal data plane may
-# reach hayai (no internal route exists; envoy-internal was removed so
-# spoofed X-Hayai-* headers cannot reach the app through a second
-# gateway). Gateway auth is meaningless if any pod can call
-# hayai.hayai-staging.svc.cluster.local:8080 directly.
-# VERIFY after rollout: kubelet probes (node-originated) still pass under
-# Cilium, and pod label app.kubernetes.io/name=hayai matches the live pod.
+# Converter ingress, simple target (#1351): INTERNAL ONLY.
+# No HTTPRoute reaches the converter any more; the one app
+# (hayai-metering pods) calls it over the cluster network after
+# authenticating/debiting, and Prometheus scrapes /q/metrics.
+# NOTE: NetworkPolicies union, and foundation/networkpolicy.yaml
+# still allows same-namespace pod-to-pod TCP 8080, so today any
+# staging pod can still reach the converter directly. This policy
+# records the intended callers; making it the effective boundary
+# requires tightening the foundation same-namespace rule (separate
+# reviewed change, smoke/seed/Authentik flows depend on it) or a
+# Cilium policy. The app->converter internal token (engine
+# profile) is the fail-closed layer until then.
+# VERIFY after rollout: kubelet probes (node-originated) still pass
+# under Cilium, and pod labels app.kubernetes.io/name=hayai /
+# =hayai-metering match the live pods (the metering selector also
+# covers its bundled Postgres pods today).
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -21,25 +25,13 @@ spec:
   policyTypes: [Ingress]
   ingress:
     - from:
-        - namespaceSelector:
+        - podSelector:
             matchLabels:
-              kubernetes.io/metadata.name: network
-          podSelector:
-            matchLabels:
-              gateway.envoyproxy.io/owning-gateway-namespace: network
-            matchExpressions:
-              - key: gateway.envoyproxy.io/owning-gateway-name
-                operator: In
-                values: [envoy-internal]
+              app.kubernetes.io/name: hayai-metering
       ports:
         - { protocol: TCP, port: 8080 }
-    # Prometheus scrape (internal-only metrics, 2026-12-15): only the
-    # Prometheus server pods in observability may reach the app port, for
-    # GET /q/metrics. /q/* has no HTTPRoute on app-staging.devtom.ch, so metrics
-    # are never internet-facing; this rule is the sole in-cluster path
-    # besides envoy-internal and does not admit forged identity headers
-    # (no gateway assertion secret in observability).
-    # VERIFY live label: kubectl -n observability get pods --show-labels
+    # Prometheus scrape (internal-only metrics): sole path besides
+    # the app; /q/* has no HTTPRoute on app-staging.devtom.ch.
     - from:
         - namespaceSelector:
             matchLabels:

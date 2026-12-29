@@ -73,7 +73,7 @@ spec:
             # metering NetworkPolicy admits the hayai-staging namespace.
             - name: METERING_ADMIN_TOKEN
               valueFrom:
-                secretKeyRef: { name: hayai-staging-metering-secret, key: METERING_ADMIN_TOKEN }
+                secretKeyRef: { name: hayai-staging-app-secret, key: METERING_ADMIN_TOKEN }
           resources:
             requests: { cpu: 50m, memory: 48Mi }
             limits: { cpu: 100m, memory: 96Mi }

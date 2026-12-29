@@ -5,7 +5,6 @@ metadata:
   name: hayai-staging-hayai
 spec:
   dependsOn:
-    - { name: authentik-staging }
     - { name: hayai-staging-metering }
   interval: 1h
   path: ./kubernetes/apps/hayai/staging/hayai/app

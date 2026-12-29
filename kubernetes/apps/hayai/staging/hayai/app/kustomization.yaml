@@ -1,10 +1,13 @@
+# Simple target (#1351): converter is internal-only, so no
+# HTTPRoute/SecurityPolicy/HTTPRouteFilter is applied for it.
+# httproute.yaml, securitypolicy.yaml and httproutefilter.yaml
+# are deleted by the cutover PR (Flux prune removes the live
+# objects once unreferenced). externalsecret-oidc.yaml stays
+# until the converter chart/env no longer references the OIDC
+# secret; removing it earlier can break pod startup.
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
   - ./helmrelease.yaml
   - ./ocirepository.yaml
-  - ./httproute.yaml
   - ./networkpolicy.yaml
-  - ./externalsecret-oidc.yaml
-  - ./securitypolicy.yaml
-  - ./httproutefilter.yaml

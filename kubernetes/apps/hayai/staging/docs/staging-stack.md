@@ -12,10 +12,11 @@ hand-copying client IDs or generated secrets.
 | Surface             | Host (envoy-internal only)   | Workload                                                                  |
 | ------------------- | ---------------------------- | ------------------------------------------------------------------------- |
 | Authentik           | `auth-staging.devtom.ch`     | `authentik/` (existing)                                                   |
-| Hayai app/API/agent | `app-staging.devtom.ch`      | `hayai/` (1 baseline replica; load cells scale explicitly)                |
-| Operator UI         | `admin-staging.devtom.ch`    | `metering/` (1 replica)                                                   |
-| Customer portal     | `portal-staging.devtom.ch`   | `metering/`                                                               |
+| Hayai one app       | `app-staging.devtom.ch`      | `metering/` codebase app (UI, magic link, workbench, Bearer API)          |
+| Admin (redirect)    | `admin-staging.devtom.ch`    | 302 -> `app-staging.devtom.ch/admin` (operator flag in the one app)       |
+| Portal (redirect)   | `portal-staging.devtom.ch`   | 302 -> `app-staging.devtom.ch/` (no portal surface)                       |
 | Machine metering    | `metering-staging.devtom.ch` | exact usage/heartbeat/licence POSTs only                                  |
+| Converter (engine)  | no hostname, no HTTPRoute    | `hayai/` internal-only; called by the app over the cluster network        |
 | Mailpit             | cluster-internal only        | `foundation/mailpit.yaml`, SMTP 1025, UI/API 8025, no route               |
 | Grafana             | existing internal Grafana    | dashboard UID `hayai-staging`, queries scoped `namespace="hayai-staging"` |
 
@@ -256,6 +257,40 @@ intermediate fields in 1Password (ExternalSecret sync +
 Reloader restart metering; Hayai refetches). The
 `METERING_LICENSE_ROOT_PUBLIC_KEY` field becomes redundant
 once metering hardcodes the root (hayai-metering#182).
+
+## Simple-target routing cutover (casetta-ops#1351)
+
+Staging mirrors the simple target: one app at
+`app-staging.devtom.ch` (metering codebase, Qute UI + magic-link
+login + workbench + Bearer-key API on the same host; no separate
+api-staging host until DNS/listener coverage and the API base path
+are confirmed), gateway TLS/routing/header-strip/rate-limit only
+(no OIDC/JWT SecurityPolicy), converter internal-only (no
+HTTPRoute), `portal-staging`/`admin-staging` redirect-only,
+`metering-staging` machine route unchanged. Authentik staging
+stays deployed but no Hayai route uses it after cutover; its
+removal is a separate later decision.
+
+Merge order (Thomas merges casetta manually): new app release
+deployed to staging with magic-link/Bearer/workbench enabled and
+Mailpit SMTP -> smoke job rewritten (magic-link via Mailpit,
+Bearer test-key conversion, revoked-key refusal, portal/admin
+redirect, converter unreachable via gateway, forged identity
+headers ignored, licence machine path) -> this routing PR ->
+smoke green. Merging routing before the app release breaks the
+hourly Authentik smoke and the converter workbench/API.
+Rollback = revert the routing PR (old routes/policies return;
+sessions/old keys are the migration lane's concern, not routing).
+
+Secrets: all app secrets live in the one 1Password item
+`hayai-staging-app` (see metering/app/externalsecret.yaml for the
+exact field list: existing values copied from
+`hayai-staging-metering`, plus new `METERING_API_KEY_PEPPER` and
+`INTERNAL_TOKEN`; Authentik fields not copied). The converter
+receives only `INTERNAL_TOKEN` via its own ExternalSecret.
+Bootstrap-generated machine identity
+(`hayai-metering-instance-secret`) and seed state
+(`hayai-staging-generated`) stay separate.
 
 ## Smoke (CronJob `hayai-staging-smoke`, hourly)
 

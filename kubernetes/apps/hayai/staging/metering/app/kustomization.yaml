@@ -1,3 +1,8 @@
+# Simple target (#1351): no SecurityPolicy (gateway does no OIDC;
+# the app authenticates session/Bearer itself) and no gateway
+# assertion HTTPRouteFilters. securitypolicy.yaml and
+# httproutefilter.yaml are deleted by the cutover PR (Flux prune
+# removes the live objects once unreferenced).
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
@@ -5,9 +10,7 @@ resources:
   - ./ocirepository.yaml
   - ./httproute.yaml
   - ./externalsecret.yaml
-  - ./externalsecret-oidc.yaml
+  - ./externalsecret-converter.yaml
   - ./networkpolicy.yaml
-  - ./securitypolicy.yaml
-  - ./httproutefilter.yaml
   - ./backendtrafficpolicy.yaml
   - ./pvc-pg19.yaml

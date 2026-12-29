@@ -1,20 +1,18 @@
 # Hayai simple target (casetta-ops#1351, staging cutover): ONE app.
 # app-staging.devtom.ch -> hayai-metering-app (Qute UI, magic-link
-# login, workbench, Bearer-key API under the same host). The gateway
-# does TLS/routing/header-stripping/rate-limiting only: NO OIDC/JWT
-# SecurityPolicy on the app route; the app itself authenticates the
-# session cookie / Bearer key. Legacy identity headers are stripped
-# so nothing spoofable reaches the app.
+# login, workbench, Bearer-key API under the same host). Gateway
+# does TLS/routing/rate-limiting only: NO OIDC/JWT SecurityPolicy;
+# the app authenticates session cookie / Bearer key itself.
+# No header stripping: legacy operator/portal identity headers are
+# only trusted together with the gateway assertion secret
+# (hayai-staging-app), which a caller cannot forge, and
+# X-Admin-Token is a credential the app checks itself.
 # portal-staging / admin-staging are redirect-only (no portal/admin
 # surface). metering-staging machine route is unchanged (signed
 # customer-hosted licence/usage traffic).
 # The converter (Service hayai) has NO HTTPRoute: internal only,
 # called by the app over the cluster network.
-# DO NOT MERGE until the new app release is deployed to staging and
-# the staging smoke job is rewritten for magic-link/Bearer flows
-# (see docs/staging-stack.md); merging earlier breaks the hourly
-# Authentik-based smoke and the converter workbench/API on
-# app-staging.devtom.ch. Rollback = revert this PR.
+# Rollback = revert the cutover PR.
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -34,37 +32,6 @@ spec:
             type: Exact
             value: /q/health
           method: GET
-      filters:
-        - type: RequestHeaderModifier
-          requestHeaderModifier:
-            remove:
-              - X-Hayai-Operator-Id
-              - X-Hayai-Operator-Email
-              - X-Hayai-Operator-Name
-              - X-Hayai-Operator-Username
-              - X-Hayai-Operator-Groups
-              - X-Hayai-Customer-Id
-              - X-Hayai-Customer-Email
-              - X-Hayai-Customer-Name
-              - X-Hayai-Customer-Username
-              - X-Hayai-Customer-Tenant-Id
-              - X-Hayai-Customer-Tenant-Ids
-              - X-Hayai-Customer-Company-Id
-              - X-Hayai-Customer-Environment
-              - X-Hayai-Customer-Groups
-              - X-Hayai-Tenant-Id
-              - X-Hayai-Company-Id
-              - X-Hayai-Environment
-              - X-Hayai-Credential-Id
-              - X-Hayai-Scopes
-              - X-Hayai-Issuer
-              - X-Hayai-Audience
-              - X-Hayai-Gateway-Assertion
-              - X-Hayai-Actor-Name
-              - X-Hayai-Actor-Email
-              - X-Hayai-Actor-Username
-              - X-Admin-Token
-              - x-auth-subject
       backendRefs:
         - group: ""
           kind: Service
@@ -89,37 +56,6 @@ spec:
       timeouts:
         request: 120s
         backendRequest: 120s
-      filters:
-        - type: RequestHeaderModifier
-          requestHeaderModifier:
-            remove:
-              - X-Hayai-Operator-Id
-              - X-Hayai-Operator-Email
-              - X-Hayai-Operator-Name
-              - X-Hayai-Operator-Username
-              - X-Hayai-Operator-Groups
-              - X-Hayai-Customer-Id
-              - X-Hayai-Customer-Email
-              - X-Hayai-Customer-Name
-              - X-Hayai-Customer-Username
-              - X-Hayai-Customer-Tenant-Id
-              - X-Hayai-Customer-Tenant-Ids
-              - X-Hayai-Customer-Company-Id
-              - X-Hayai-Customer-Environment
-              - X-Hayai-Customer-Groups
-              - X-Hayai-Tenant-Id
-              - X-Hayai-Company-Id
-              - X-Hayai-Environment
-              - X-Hayai-Credential-Id
-              - X-Hayai-Scopes
-              - X-Hayai-Issuer
-              - X-Hayai-Audience
-              - X-Hayai-Gateway-Assertion
-              - X-Hayai-Actor-Name
-              - X-Hayai-Actor-Email
-              - X-Hayai-Actor-Username
-              - X-Admin-Token
-              - x-auth-subject
       backendRefs:
         - group: ""
           kind: Service
@@ -211,26 +147,6 @@ spec:
             type: Exact
             value: /api/v1/licenses/fetch
           method: POST
-      filters:
-        - type: RequestHeaderModifier
-          requestHeaderModifier:
-            remove:
-              - X-Hayai-Operator-Id
-              - X-Hayai-Operator-Email
-              - X-Hayai-Operator-Name
-              - X-Hayai-Operator-Username
-              - X-Hayai-Operator-Groups
-              - X-Hayai-Customer-Id
-              - X-Hayai-Customer-Email
-              - X-Hayai-Customer-Name
-              - X-Hayai-Customer-Username
-              - X-Hayai-Customer-Tenant-Id
-              - X-Hayai-Customer-Tenant-Ids
-              - X-Hayai-Customer-Company-Id
-              - X-Hayai-Customer-Environment
-              - X-Hayai-Customer-Groups
-              - X-Hayai-Gateway-Assertion
-              - X-Admin-Token
       backendRefs:
         - group: ""
           kind: Service
@@ -238,12 +154,3 @@ spec:
           namespace: hayai-staging
           port: 8080
           weight: 1
-          filters:
-            - type: RequestHeaderModifier
-              requestHeaderModifier:
-                remove:
-                  - X-Hayai-Tenant-Id
-                  - X-Hayai-Company-Id
-                  - X-Hayai-Environment
-                  - Authorization
-                  - Cookie

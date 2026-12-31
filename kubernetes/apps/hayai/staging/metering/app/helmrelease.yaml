@@ -58,12 +58,16 @@ spec:
           username: hayai_metering
         persistence:
           existingClaim: hayai-metering-pg19
+        # CPU limit at the staging LimitRange max: 500m throttled
+        # Postgres 25.93% (CPUThrottlingHigh, 2026-12-31).
+        # Removing the limit would get the LimitRange default
+        # of 250m, which is worse.
         resources:
           requests:
-            cpu: 100m
+            cpu: 250m
             memory: 160Mi
           limits:
-            cpu: 500m
+            cpu: "1"
             memory: 320Mi
     authentik:
       mode: disabled

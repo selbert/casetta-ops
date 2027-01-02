@@ -55,10 +55,40 @@ spec:
               type: ReplaceFullPath
               replaceFullPath: /
             statusCode: 302
+    - name: admin-api-blocked
+      matches:
+        - path:
+            type: PathPrefix
+            value: /api/v1/admin
+      filters:
+        - type: RequestRedirect
+          requestRedirect:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /
+            statusCode: 302
     - name: app
       timeouts:
         request: 120s
         backendRequest: 120s
+      filters:
+        - type: RequestHeaderModifier
+          requestHeaderModifier:
+            remove:
+              - X-Hayai-Operator-Id
+              - X-Hayai-Operator-Email
+              - X-Hayai-Customer-Id
+              - X-Hayai-Customer-Email
+              - X-Hayai-Customer-Tenant-Id
+              - X-Hayai-Customer-Company-Id
+              - X-Hayai-Customer-Environment
+              - X-Hayai-Tenant-Id
+              - X-Hayai-Company-Id
+              - X-Hayai-Environment
+              - X-Hayai-Credential-Id
+              - X-Hayai-Scopes
+              - X-Hayai-Gateway-Assertion
+              - X-Admin-Token
       backendRefs:
         - group: ""
           kind: Service
@@ -74,6 +104,8 @@ apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
   namespace: work
+  annotations:
+    gatus.home-operations.com/endpoint: "group: external\nconditions: [\"[STATUS] == 302\"]\nclient:\n  dns-resolver: tcp://1.1.1.1:53\n  ignore-redirect: true"
   name: hayai-portal-redirect
 spec:
   parentRefs:

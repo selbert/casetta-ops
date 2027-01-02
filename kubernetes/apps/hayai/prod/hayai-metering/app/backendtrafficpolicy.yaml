@@ -13,7 +13,7 @@ spec:
     local:
       rules:
         - limit:
-            requests: 600
+            requests: 300
             unit: Minute
 ---
 # Machine API (metering.hayai.ch): signature verification is

@@ -4,6 +4,8 @@ kind: Kustomization
 metadata:
   name: hayai
 spec:
+  dependsOn:
+    - name: hayai-metering
   interval: 1h
   path: ./kubernetes/apps/hayai/prod/hayai/app
   prune: true
@@ -21,6 +23,7 @@ metadata:
 spec:
   dependsOn:
     - name: hayai
+    - name: hayai-metering
   interval: 1h
   path: ./kubernetes/apps/hayai/prod/hayai/dashboard
   prune: true

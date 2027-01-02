@@ -6,9 +6,8 @@ resources:
   - ./ocirepository.yaml
   - ./httproute.yaml
   - ./externalsecret.yaml
-  - ./externalsecret-oidc.yaml
+  - ./externalsecret-converter.yaml
   - ./networkpolicy.yaml
   - ./networkpolicy-egress.yaml
-  - ./securitypolicy.yaml
-  - ./httproutefilter.yaml
   - ./backendtrafficpolicy.yaml
+  - ./externalsecret-oidc.yaml

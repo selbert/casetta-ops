@@ -76,6 +76,10 @@ spec:
       # QUARKUS_SHUTDOWN_TIMEOUT=50s is chart-managed.
       extraEnvVars:
         TZ: Europe/Zurich
+        APP_INTERNAL_ENABLED: "true"
+      extraEnvFrom:
+        - secretRef:
+            name: hayai-prod-converter-secret
     tenancy:
       tenants:
         - id: hayai-operator-prod
@@ -99,7 +103,7 @@ spec:
     # Agent MCP + instructions (hayai #361), explicitly ON
     # for the Muse SaaS test (Thomas approved).
     agent:
-      enabled: true
+      enabled: false
     metering:
       # In-cluster service DNS, not metering.hayai.ch; Service
       # name stays hayai-metering-app (metering chart
@@ -187,7 +191,7 @@ spec:
     service:
       port: 8080
     serviceMonitor:
-      enabled: true
+      enabled: false
       interval: 30s
     httpRoute:
       enabled: false

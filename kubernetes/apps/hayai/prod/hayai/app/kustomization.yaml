@@ -4,12 +4,9 @@ kind: Kustomization
 resources:
   - ./helmrelease.yaml
   - ./ocirepository.yaml
-  - ./httproute.yaml
   - ./networkpolicy.yaml
   - ./networkpolicy-egress.yaml
-  - ./externalsecret-oidc.yaml
-  - ./securitypolicy.yaml
-  - ./httproutefilter.yaml
 # No externalsecret-metering-instance.yaml: the instance identity
 # Secret is written by the hayai-operator-bootstrap Job
 # (../../hayai-bootstrap), no manual 1Password item.
+  - ./externalsecret-oidc.yaml

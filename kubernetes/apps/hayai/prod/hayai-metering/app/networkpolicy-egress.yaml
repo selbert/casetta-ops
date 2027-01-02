@@ -43,8 +43,26 @@ spec:
               app.kubernetes.io/name: hayai-metering
       ports:
         - { protocol: TCP, port: 5432 }
-    # Authentik API via public DNS/Cloudflare path, HTTPS only,
-    # never to pod CIDR or LAN.
+    # App -> internal converter.
+    - to:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: hayai
+      ports:
+        - { protocol: TCP, port: 8080 }
+    # SMTP submission to chosen provider, public only, never pod/LAN.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.42.0.0/16
+              - 192.168.0.0/16
+              - 172.16.0.0/12
+              - 10.0.0.0/8
+      ports:
+        - { protocol: TCP, port: 587 }
+        - { protocol: TCP, port: 465 }
+    # HTTPS public egress retained for provider APIs; never pod/LAN.
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0

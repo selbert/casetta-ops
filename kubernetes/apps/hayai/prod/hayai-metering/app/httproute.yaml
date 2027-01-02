@@ -1,21 +1,19 @@
-# Exact HTTPRoutes extracted from the app-template `rawResources`
-# manifests of the previous hayai-metering production HelmRelease.
-# Same route names (the old forceRename values), annotations,
-# hostnames, parentRefs, rules, filters and backend
-# hayai-metering-app port 8080 (preserved via service.name).
-# The chart's own httpRoute/ingress rendering is disabled in
-# helmrelease.yaml so these plain manifests stay the single source
-# of truth, next to securitypolicy.yaml / httproutefilter.yaml /
-# backendtrafficpolicy.yaml which target these route names
-# unchanged.
-# Transition done 2026-12-20 (#1304/#1305): the preparatory PR put
-# helm.sh/resource-policy: keep into the previous app-template
-# release manifest so Helm left these routes in place during the
-# switch, and these plain manifests adopted them. The annotation
-# is not in git and is inert now; it is removed from the live
-# routes with a one-time kubectl annotate (see the cleanup PR),
-# because Flux server-side apply does not delete fields owned by
-# another field manager that are absent from the applied config.
+# Hayai simple target (casetta-ops#1351, prod cutover): ONE app.
+# app.hayai.ch -> hayai-metering-app (Qute UI, magic-link
+# login, workbench, Bearer-key API under the same host). Gateway
+# does TLS/routing/rate-limiting only: NO OIDC/JWT SecurityPolicy;
+# the app authenticates session cookie / Bearer key itself.
+# No header stripping: legacy operator identity headers grant
+# nothing (deleted in app 2.7.1; operator = session admin flag),
+# portal identity headers are only trusted together with the
+# portal gateway assertion secret, which a caller cannot forge, and
+# X-Admin-Token is a credential the app checks itself.
+# portal-staging / admin-staging are redirect-only (no portal/admin
+# surface). metering-staging machine route is unchanged (signed
+# customer-hosted licence/usage traffic).
+# The converter (Service hayai) has NO HTTPRoute: internal only,
+# called by the app over the cluster network.
+# Rollback = revert the cutover PR.
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
@@ -23,328 +21,78 @@ metadata:
   namespace: work
   annotations:
     gatus.home-operations.com/endpoint: "group: external\nclient:\n  dns-resolver: tcp://1.1.1.1:53"
-  name: hayai-metering-operator
+  name: hayai-app
 spec:
   parentRefs:
-  - group: gateway.networking.k8s.io
-    kind: Gateway
-    name: envoy-external
-    namespace: network
+    - name: envoy-external
+      namespace: network
   hostnames:
-  - admin.hayai.ch
+    - app.hayai.ch
   rules:
-  - name: oauth2
-    matches:
-    - path:
-        type: PathPrefix
-        value: /oauth2
-    filters:
-    - type: RequestHeaderModifier
-      requestHeaderModifier:
-        remove:
-        - X-Hayai-Operator-Id
-        - X-Hayai-Operator-Email
-        - X-Hayai-Operator-Name
-        - X-Hayai-Operator-Username
-        - X-Hayai-Operator-Groups
-        - X-Hayai-Customer-Id
-        - X-Hayai-Customer-Email
-        - X-Hayai-Customer-Name
-        - X-Hayai-Customer-Username
-        - X-Hayai-Customer-Tenant-Id
-        - X-Hayai-Customer-Tenant-Ids
-        - X-Hayai-Customer-Company-Id
-        - X-Hayai-Customer-Environment
-        - X-Hayai-Customer-Groups
-        - X-Hayai-Gateway-Assertion
-        - X-Admin-Token
-    backendRefs:
-    - group: ''
-      kind: Service
-      name: hayai-metering-app
-      namespace: work
-      port: 8080
-      weight: 1
+    - name: health
+      matches:
+        - path:
+            type: Exact
+            value: /q/health
+          method: GET
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: hayai-metering-app
+          namespace: work
+          port: 8080
+          weight: 1
+    # /q/* (metrics, openapi, dev UI) is never routed; bounce to /.
+    - name: q-redirect
+      matches:
+        - path:
+            type: PathPrefix
+            value: /q
       filters:
-      - type: RequestHeaderModifier
-        requestHeaderModifier:
-          remove:
-          - X-Hayai-Tenant-Id
-          - X-Hayai-Company-Id
-          - X-Hayai-Environment
-          - Authorization
-  - name: operator
-    timeouts:
-      request: 120s
-      backendRequest: 120s
-    matches:
-    - path:
-        type: Exact
-        value: /
-    - path:
-        type: PathPrefix
-        value: /customers
-    - path:
-        type: PathPrefix
-        value: /licenses
-    - path:
-        type: PathPrefix
-        value: /instances
-    - path:
-        type: PathPrefix
-        value: /api-keys
-    - path:
-        type: PathPrefix
-        value: /billing
-    - path:
-        type: PathPrefix
-        value: /expiry
-    - path:
-        type: PathPrefix
-        value: /audit
-    - path:
-        type: PathPrefix
-        value: /settings
-    - path:
-        type: PathPrefix
-        value: /agent
-    filters:
-    - type: RequestHeaderModifier
-      requestHeaderModifier:
-        remove:
-        - X-Hayai-Customer-Id
-        - X-Hayai-Customer-Email
-        - X-Hayai-Customer-Name
-        - X-Hayai-Customer-Username
-        - X-Hayai-Customer-Tenant-Id
-        - X-Hayai-Customer-Tenant-Ids
-        - X-Hayai-Customer-Company-Id
-        - X-Hayai-Customer-Environment
-        - X-Hayai-Tenant-Id
-        - X-Hayai-Company-Id
-        - X-Hayai-Environment
-        - X-Hayai-Customer-Groups
-        - X-Admin-Token
-        - Authorization
-    - type: ExtensionRef
-      extensionRef:
-        group: gateway.envoyproxy.io
-        kind: HTTPRouteFilter
-        name: hayai-metering-operator-assertion
-    backendRefs:
-    - group: ''
-      kind: Service
-      name: hayai-metering-app
-      namespace: work
-      port: 8080
-      weight: 1
+        - type: RequestRedirect
+          requestRedirect:
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /
+            statusCode: 302
+    - name: app
+      timeouts:
+        request: 120s
+        backendRequest: 120s
+      backendRefs:
+        - group: ""
+          kind: Service
+          name: hayai-metering-app
+          namespace: work
+          port: 8080
+          weight: 1
 ---
+# No portal surface in the simple target: redirect to the one app.
+# /console paths have no equivalent, so every path lands on /.
+# 302 (not 301) so rollback is not fought by caches.
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
   namespace: work
-  name: hayai-metering-operator-favicon
+  name: hayai-portal-redirect
 spec:
   parentRefs:
-  - group: gateway.networking.k8s.io
-    kind: Gateway
-    name: envoy-external
-    namespace: network
+    - name: envoy-external
+      namespace: network
   hostnames:
-  - admin.hayai.ch
+    - portal.hayai.ch
   rules:
-  - name: favicon
-    matches:
-    - path:
-        type: Exact
-        value: /favicon.svg
-      method: GET
-    filters:
-    - type: RequestHeaderModifier
-      requestHeaderModifier:
-        remove:
-        - X-Hayai-Operator-Id
-        - X-Hayai-Operator-Email
-        - X-Hayai-Operator-Name
-        - X-Hayai-Operator-Username
-        - X-Hayai-Operator-Groups
-        - X-Hayai-Customer-Id
-        - X-Hayai-Customer-Email
-        - X-Hayai-Customer-Name
-        - X-Hayai-Customer-Username
-        - X-Hayai-Customer-Tenant-Id
-        - X-Hayai-Customer-Tenant-Ids
-        - X-Hayai-Customer-Company-Id
-        - X-Hayai-Customer-Environment
-        - X-Hayai-Customer-Groups
-        - X-Hayai-Gateway-Assertion
-        - X-Admin-Token
-    backendRefs:
-    - group: ''
-      kind: Service
-      name: hayai-metering-app
-      namespace: work
-      port: 8080
-      weight: 1
+    - name: redirect
       filters:
-      - type: RequestHeaderModifier
-        requestHeaderModifier:
-          remove:
-          - X-Hayai-Tenant-Id
-          - X-Hayai-Company-Id
-          - X-Hayai-Environment
-          - Authorization
----
-apiVersion: gateway.networking.k8s.io/v1
-kind: HTTPRoute
-metadata:
-  namespace: work
-  annotations:
-    gatus.home-operations.com/endpoint: "group: external\nclient:\n  dns-resolver: tcp://1.1.1.1:53"
-  name: hayai-portal-public
-spec:
-  parentRefs:
-  - group: gateway.networking.k8s.io
-    kind: Gateway
-    name: envoy-external
-    namespace: network
-  hostnames:
-  - portal.hayai.ch
-  rules:
-  - name: public-root
-    matches:
-    - path:
-        type: Exact
-        value: /
-      method: GET
-    - path:
-        type: Exact
-        value: /favicon.svg
-      method: GET
-    filters:
-    - type: RequestHeaderModifier
-      requestHeaderModifier:
-        remove:
-        - X-Hayai-Operator-Id
-        - X-Hayai-Operator-Email
-        - X-Hayai-Operator-Name
-        - X-Hayai-Operator-Username
-        - X-Hayai-Operator-Groups
-        - X-Hayai-Customer-Id
-        - X-Hayai-Customer-Email
-        - X-Hayai-Customer-Name
-        - X-Hayai-Customer-Username
-        - X-Hayai-Customer-Tenant-Id
-        - X-Hayai-Customer-Tenant-Ids
-        - X-Hayai-Customer-Company-Id
-        - X-Hayai-Customer-Environment
-        - X-Hayai-Customer-Groups
-        - X-Hayai-Gateway-Assertion
-        - X-Admin-Token
-    backendRefs:
-    - group: ''
-      kind: Service
-      name: hayai-metering-app
-      namespace: work
-      port: 8080
-      weight: 1
-      filters:
-      - type: RequestHeaderModifier
-        requestHeaderModifier:
-          remove:
-          - X-Hayai-Tenant-Id
-          - X-Hayai-Company-Id
-          - X-Hayai-Environment
-          - Authorization
----
-apiVersion: gateway.networking.k8s.io/v1
-kind: HTTPRoute
-metadata:
-  namespace: work
-  name: hayai-portal
-spec:
-  parentRefs:
-  - group: gateway.networking.k8s.io
-    kind: Gateway
-    name: envoy-external
-    namespace: network
-  hostnames:
-  - portal.hayai.ch
-  rules:
-  - name: oauth2
-    matches:
-    - path:
-        type: PathPrefix
-        value: /oauth2
-    filters:
-    - type: RequestHeaderModifier
-      requestHeaderModifier:
-        remove:
-        - X-Hayai-Operator-Id
-        - X-Hayai-Operator-Email
-        - X-Hayai-Operator-Name
-        - X-Hayai-Operator-Username
-        - X-Hayai-Operator-Groups
-        - X-Hayai-Customer-Id
-        - X-Hayai-Customer-Email
-        - X-Hayai-Customer-Name
-        - X-Hayai-Customer-Username
-        - X-Hayai-Customer-Tenant-Id
-        - X-Hayai-Customer-Tenant-Ids
-        - X-Hayai-Customer-Company-Id
-        - X-Hayai-Customer-Environment
-        - X-Hayai-Customer-Groups
-        - X-Hayai-Gateway-Assertion
-        - X-Admin-Token
-    backendRefs:
-    - group: ''
-      kind: Service
-      name: hayai-metering-app
-      namespace: work
-      port: 8080
-      weight: 1
-      filters:
-      - type: RequestHeaderModifier
-        requestHeaderModifier:
-          remove:
-          - X-Hayai-Tenant-Id
-          - X-Hayai-Company-Id
-          - X-Hayai-Environment
-          - Authorization
-  - name: console
-    timeouts:
-      request: 120s
-      backendRequest: 120s
-    matches:
-    - path:
-        type: PathPrefix
-        value: /console
-    filters:
-    - type: RequestHeaderModifier
-      requestHeaderModifier:
-        remove:
-        - X-Hayai-Operator-Id
-        - X-Hayai-Operator-Email
-        - X-Hayai-Operator-Name
-        - X-Hayai-Operator-Username
-        - X-Hayai-Operator-Groups
-        - X-Hayai-Tenant-Id
-        - X-Hayai-Company-Id
-        - X-Hayai-Environment
-        - X-Admin-Token
-        - Authorization
-    - type: ExtensionRef
-      extensionRef:
-        group: gateway.envoyproxy.io
-        kind: HTTPRouteFilter
-        name: hayai-portal-assertion
-    backendRefs:
-    - group: ''
-      kind: Service
-      name: hayai-metering-app
-      namespace: work
-      port: 8080
-      weight: 1
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            hostname: app.hayai.ch
+            port: 443
+            path:
+              type: ReplaceFullPath
+              replaceFullPath: /
+            statusCode: 302
 ---
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute

@@ -72,6 +72,21 @@ spec:
       reloader.stakater.com/auto: "true"
     config:
       timezone: Europe/Zurich
+      extraEnv:
+        - { name: METERING_ACCOUNT_ENABLED, value: "true" }
+        - { name: METERING_ACCOUNT_PUBLIC_BASE_URL, value: https://app.hayai.ch }
+        - { name: METERING_ACCOUNT_MAIL_MODE, value: smtp }
+        - { name: METERING_ACCOUNT_MAIL_FROM, value: Hayai <hello@hayai.ch> }
+        - { name: METERING_API_ENABLED, value: "true" }
+        - { name: METERING_API_MANAGEMENT_ENABLED, value: "true" }
+        - { name: METERING_API_CONVERTER_URL, value: http://hayai.work.svc.cluster.local:8080 }
+        - { name: METERING_API_TEST_TRIAL_OPERATIONS, value: "100" }
+        - { name: QUARKUS_HTTP_PROXY_PROXY_ADDRESS_FORWARDING, value: "true" }
+        - { name: QUARKUS_HTTP_PROXY_ALLOW_X_FORWARDED, value: "true" }
+        - { name: QUARKUS_HTTP_PROXY_TRUSTED_PROXIES, value: 10.42.0.0/16 }
+      extraEnvFrom:
+        - secretRef:
+            name: hayai-metering-secret
     secrets:
       existingSecret: hayai-metering-secret
     database:
@@ -92,18 +107,7 @@ spec:
           limits:
             memory: 512Mi
     authentik:
-      # API-key provisioning enabled 2026-12-15; client id
-      # stays in 1Password, referenced by key only.
-      mode: http
-      baseUrl: https://auth.hayai.ch
-      oauthClientIdExistingSecretKey: METERING_AUTHENTIK_OAUTH_CLIENT_ID
-      # UUID of the hayai-recovery-email Email Stage bound to
-      # hayai-recovery-flow (non-secret, copied verbatim from
-      # the app-template values). Metering fails closed on
-      # portal-user create/resend until this is set.
-      portalRecoveryEmailStage: 22b5d8b6-fc60-4cd5-b680-cfa89d717d9f
-    operator:
-      adminGroup: hayai-metering-admins
+      mode: disabled
     portal:
       publicHost: portal.hayai.ch
       adminGroup: hayai-customer-admins

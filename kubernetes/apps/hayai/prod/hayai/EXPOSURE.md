@@ -1,3 +1,15 @@
+# Simplify prod cutover (#1351)
+
+app.hayai.ch routes to the one Hayai app (metering codebase 2.9.0):
+magic-link login, workbench, Bearer-key API, /admin by session admin
+flag. portal.hayai.ch redirects to app.hayai.ch/, admin.hayai.ch to
+app.hayai.ch/admin, metering.hayai.ch machine route unchanged.
+Converter 3.21.0 is internal-only (no HTTPRoute, APP_INTERNAL_ENABLED,
+internal token). Gateway does TLS/routing/rate-limiting only for the
+app; no OIDC/JWT SecurityPolicy. Authentik deployment is retained
+until post-cutover smoke, then retired separately. Rollback: revert
+cutover PR (DB migrations additive; verify backup before merge).
+
 # Hayai app exposure: browser, machine API, agent MCP
 
 Manual-merge runbook. Gateway contract: `app/securitypolicy.yaml`
